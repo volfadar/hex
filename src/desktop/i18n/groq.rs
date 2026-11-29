@@ -67,3 +67,16 @@ pub(super) const HUNGARIAN: &[(&str, &str)] = &[
         "A Groq által hosztolt Whisper. A hangod elhagyja ezt a számítógépet",
     ),
 ];
+
+pub(super) const TURKISH: &[(&str, &str)] = &[
+    ("Groq cloud transcription", "Groq bulut transkripsiyonu"),
+    (
+        "Send dictation audio to Groq's hosted Whisper model instead of running speech recognition on this computer",
+        "Konuşma tanımayı bu bilgisayarda çalıştırmak yerine dikte sesini Groq'un barındırdığı Whisper modeline gönderir",
+    ),
+    ("Cloud", "Bulut"),
+    (
+        "Groq's hosted Whisper. Your audio leaves this computer",
+        "Groq'un barındırdığı Whisper. Sesiniz bu bilgisayardan ayrılır",
+    ),
+];

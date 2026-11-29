@@ -256,6 +256,7 @@ pub(super) fn entries(
             super::paste_inspector::TURKISH,
             super::last_session::TURKISH,
             super::speaker_names::TURKISH,
+            super::groq::TURKISH,
             super::model_switch::TURKISH,
             super::confirm_cancel::TURKISH,
             super::chinese_output::TURKISH,
