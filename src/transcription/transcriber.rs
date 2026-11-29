@@ -17,8 +17,10 @@ use crate::transcription::transcript::{TimestampLevel, Transcript};
 
 /// The model a listener holds.
 pub(crate) enum Transcriber {
-    /// A GGUF model on this computer.
-    Gguf(LocalTranscriber),
+    /// A GGUF model on this computer. It is boxed: its weights and session
+    /// make it much larger than a cloud model, and the enum travels by value
+    /// between the engine, the listener, and the local API.
+    Gguf(Box<LocalTranscriber>),
     /// Groq's hosted Whisper.
     Groq(GroqTranscriber),
 }
@@ -26,7 +28,10 @@ pub(crate) enum Transcriber {
 impl Transcriber {
     /// Loads and prewarms `selection` where Settings › Speech engine says.
     pub(crate) fn load(selection: &TranscriptionSelection) -> Result<Self> {
-        Self::load_cancellable(selection, &AtomicBool::new(false))
+        if is_cloud(selection) {
+            return groq(selection).map(Self::Groq);
+        }
+        LocalTranscriber::load(selection).map(|model| Self::Gguf(Box::new(model)))
     }
 
     /// [`Self::load`], with a cancel flag for a load in progress.
@@ -34,15 +39,11 @@ impl Transcriber {
         selection: &TranscriptionSelection,
         canceled: &AtomicBool,
     ) -> Result<Self> {
-        match crate::transcription::models::definition(selection.model).runtime {
-            crate::transcription::models::ModelRuntime::Groq => {
-                // A cloud model has no weights to load, but it still needs a
-                // known, available selection: its Labs toggle off refuses it.
-                crate::transcription::models::validate(selection)?;
-                GroqTranscriber::load(selection).map(Self::Groq)
-            }
-            _ => LocalTranscriber::load_cancellable(selection, canceled).map(Self::Gguf),
+        if is_cloud(selection) {
+            return groq(selection).map(Self::Groq);
         }
+        LocalTranscriber::load_cancellable(selection, canceled)
+            .map(|model| Self::Gguf(Box::new(model)))
     }
 
     /// Whether this model is the one `selection` names.
@@ -247,4 +248,18 @@ impl Transcriber {
             )),
         }
     }
+}
+
+/// Whether `selection` names a model that runs in the cloud.
+fn is_cloud(selection: &TranscriptionSelection) -> bool {
+    crate::transcription::models::definition(selection.model)
+        .runtime
+        .is_cloud()
+}
+
+/// Groq's hosted Whisper. A cloud model has no weights to load, but it still
+/// needs a known, available selection: its Labs toggle off refuses it.
+fn groq(selection: &TranscriptionSelection) -> Result<GroqTranscriber> {
+    crate::transcription::models::validate(selection)?;
+    GroqTranscriber::load(selection)
 }
