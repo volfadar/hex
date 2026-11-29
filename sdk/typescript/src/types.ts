@@ -20,6 +20,7 @@ export const MODEL_IDS = [
   "kb_whisper_medium",
   "granite_speech_5",
   "apple_speech",
+  "groq_whisper_large_v3_turbo",
 ] as const
 
 /** A model imported from a file, or found on this computer and used where it is. */
@@ -60,9 +61,10 @@ export interface ModelInfo {
   readonly languages: readonly string[]
   readonly supportsLanguageDetection: boolean
   /**
-   * Where the file is or comes from: `download`, `hex`, `imported`, or
+   * Where the file is or comes from: `download`, `hex`, `imported`,
    * `found: owner/name@abcdef1` (another app's Hugging Face download, used
-   * where it is). `null` from hosts older than this field.
+   * where it is), or `groq` (a cloud model, which has no file here).
+   * `null` from hosts older than this field.
    */
   readonly source: string | null
 }

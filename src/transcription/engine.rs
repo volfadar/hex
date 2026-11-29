@@ -39,11 +39,12 @@ use slot::{HeldState, ModelSlot};
 use streaming::*;
 
 /// The model the engine owns: macOS keeps its warm, switchable transcriber
-/// (GGUF or Apple Speech); Linux and Windows load one GGUF model.
+/// (GGUF, Apple Speech, or Groq); Linux and Windows hold one model, a local
+/// GGUF or Groq's hosted Whisper.
 #[cfg(target_os = "macos")]
 pub(crate) type Model = crate::transcription::WarmTranscriber;
 #[cfg(not(target_os = "macos"))]
-pub(crate) type Model = crate::transcription::local_transcriber::LocalTranscriber;
+pub(crate) type Model = crate::transcription::transcriber::Transcriber;
 
 fn model_id(model: &Model) -> Option<crate::transcription::models::TranscriptionModelId> {
     #[cfg(target_os = "macos")]

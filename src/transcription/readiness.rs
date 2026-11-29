@@ -74,6 +74,10 @@ pub fn vocabulary_use_label(use_kind: VocabularyUse) -> &'static str {
 /// Where `model`'s file is or comes from, as `hex model list` and the local
 /// API say it: `found: owner/name@abcdef1`, `imported`, `hex`, or `download`.
 fn model_source_with(model: &ModelDefinition, installed: bool) -> String {
+    if model.runtime.is_cloud() {
+        // A cloud model has no file: it comes from its provider.
+        return "groq".into();
+    }
     let here = model_path(model)
         .ok()
         .filter(|_| installed)
@@ -221,6 +225,18 @@ mod tests {
 
         set_test_models_dir(None);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_cloud_model_comes_from_its_provider_and_has_no_file() {
+        let groq =
+            crate::transcription::models::definition(TranscriptionModelId::GroqWhisperLargeV3Turbo);
+        assert_eq!(model_source_with(&groq, true), "groq");
+        assert_eq!(model_source_with(&groq, false), "groq");
+        // A local model still names where its file is.
+        let local =
+            crate::transcription::models::definition(TranscriptionModelId::WhisperLargeV3Turbo);
+        assert_eq!(model_source_with(&local, false), "download");
     }
 
     #[test]

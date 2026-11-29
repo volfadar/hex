@@ -5,14 +5,14 @@ use color_eyre::eyre::Result;
 
 use super::Model;
 
-/// A model the engine can hold: the GGUF transcriber on macOS, the one local
-/// GGUF model on Linux and Windows.
+/// A model the engine can hold: the transcriber on macOS, the local or cloud
+/// model on Linux and Windows.
 #[cfg(target_os = "macos")]
 pub(crate) type HeldModel = crate::transcription::Transcriber;
 #[cfg(not(target_os = "macos"))]
-pub(crate) type HeldModel = crate::transcription::local_transcriber::LocalTranscriber;
+pub(crate) type HeldModel = crate::transcription::transcriber::Transcriber;
 
-/// The engine's model when it is the GGUF `selection`, never loading or
+/// The engine's model when it is the `selection`, never loading or
 /// switching one.
 pub(crate) fn held<'a>(
     model: &'a mut Model,
@@ -21,7 +21,7 @@ pub(crate) fn held<'a>(
     #[cfg(target_os = "macos")]
     let model = model
         .active()
-        .filter(|model| matches!(model, crate::transcription::Transcriber::Gguf(_)))?;
+        .filter(|model| !matches!(model, crate::transcription::Transcriber::AppleSpeech(_)))?;
     model.matches_selection(selection).then_some(model)
 }
 

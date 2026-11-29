@@ -128,6 +128,7 @@ impl Feature {
             Self::SoundAlikeVocabulary => "Sound-alike vocabulary",
             Self::ShortcutPicksMode => "Each shortcut picks a mode",
             Self::HistoryActions => "History actions",
+            Self::GroqCloudTranscription => "Groq cloud transcription",
         }
     }
 
@@ -486,6 +487,9 @@ impl Feature {
             }
             Self::ShortcutPicksMode => {
                 "Give each extra dictation shortcut its own mode, so its dictations use that mode's vocabulary, replacements, and rewrite instead of the ones matching the app in front"
+            }
+            Self::GroqCloudTranscription => {
+                "Send dictation audio to Groq's hosted Whisper model instead of running speech recognition on this computer"
             }
         }
     }

@@ -344,6 +344,13 @@ pub fn parakeet_ultra() -> bool {
     feature_on(Feature::ParakeetUltra)
 }
 
+/// Groq's hosted Whisper joins the speech model list, and Hex sends the
+/// clip to Groq instead of transcribing it here (read wherever a model is
+/// listed, chosen, or run).
+pub fn groq_cloud_transcription() -> bool {
+    feature_on(Feature::GroqCloudTranscription)
+}
+
 /// Labs › Dictation stats: History's summary of retained dictations, the
 /// daily rollup that outlives retention, and `hex history stats` (read as
 /// each entry is recorded, when the History pane reloads, and when the

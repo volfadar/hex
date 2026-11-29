@@ -95,6 +95,11 @@ impl AppleSpeech {
         &self.selection == selection
     }
 
+    /// The selection this model was loaded for.
+    pub fn selection(&self) -> &crate::transcription::models::TranscriptionSelection {
+        &self.selection
+    }
+
     pub fn transcribe(&mut self, samples: &[f32]) -> Result<Transcript> {
         let mut error = ptr::null_mut();
         let json = unsafe {

@@ -51,6 +51,7 @@ pub enum TranscriptionModelId {
     KbWhisperMedium,
     GraniteSpeech5,
     AppleSpeech,
+    GroqWhisperLargeV3Turbo,
     Custom(CustomModelId),
 }
 
@@ -92,6 +93,7 @@ impl TranscriptionModelId {
             Self::KbWhisperMedium => "kb_whisper_medium",
             Self::GraniteSpeech5 => "granite_speech_5",
             Self::AppleSpeech => "apple_speech",
+            Self::GroqWhisperLargeV3Turbo => "groq_whisper_large_v3_turbo",
             Self::Custom(id) => id.as_str(),
         }
     }
@@ -100,11 +102,15 @@ impl TranscriptionModelId {
         matches!(self, Self::Custom(_))
     }
 
-    /// A model behind its own Labs toggle: an import, or Parakeet Ultra. A
-    /// saved choice of one stays saved while it can't run, and the listener
-    /// runs a fallback (`custom_models::runnable`).
+    /// A model behind its own Labs toggle: an import, Parakeet Ultra, or
+    /// Groq's hosted Whisper. A saved choice of one stays saved while it
+    /// can't run, and the listener runs a fallback
+    /// (`custom_models::runnable`).
     pub const fn is_labs_gated(self) -> bool {
-        matches!(self, Self::Custom(_) | Self::ParakeetUltra)
+        matches!(
+            self,
+            Self::Custom(_) | Self::ParakeetUltra | Self::GroqWhisperLargeV3Turbo
+        )
     }
 }
 
@@ -135,6 +141,7 @@ impl FromStr for TranscriptionModelId {
             "kb_whisper_medium" => Ok(Self::KbWhisperMedium),
             "granite_speech_5" => Ok(Self::GraniteSpeech5),
             "apple_speech" => Ok(Self::AppleSpeech),
+            "groq_whisper_large_v3_turbo" => Ok(Self::GroqWhisperLargeV3Turbo),
             _ => CustomModelId::parse(value)
                 .map(Self::Custom)
                 .ok_or_else(|| eyre!("unknown transcription model: {value}")),
@@ -471,7 +478,7 @@ pub fn max_audio_chunk_samples(architecture: &str, max_audio_ms: i64) -> Option<
 
 pub fn model_path(model: &ModelDefinition) -> Result<PathBuf> {
     let ModelRuntime::Gguf(artifact) = &model.runtime else {
-        bail!("{} is managed by macOS and has no model path", model.name);
+        bail!("{} has no model file on this computer", model.name);
     };
     let managed = models_dir()?.join(artifact.local_name());
     // A catalog model another app downloaded (one already in use, or an
@@ -503,6 +510,9 @@ pub fn is_installed(model: &ModelDefinition, language: &str) -> bool {
         ModelRuntime::Gguf(artifact) => model_path(model)
             .and_then(|path| Ok(fs::metadata(path)?.len() == artifact.bytes))
             .unwrap_or(false),
+        // A cloud model is installed when its API key is here: it has no
+        // weights of its own to download.
+        ModelRuntime::Groq => super::groq::has_api_key(),
         #[cfg(target_os = "macos")]
         ModelRuntime::AppleSpeech => crate::apple_speech::AppleSpeech::is_ready(language),
         #[cfg(not(target_os = "macos"))]
@@ -514,6 +524,10 @@ pub fn is_verified(model: &ModelDefinition) -> bool {
     if let TranscriptionModelId::Custom(id) = model.id {
         return super::custom_models::status(id) == super::custom_models::Status::Ready;
     }
+    // A cloud model has no file to check: its API key is the whole install.
+    if model.runtime.is_cloud() {
+        return super::groq::has_api_key();
+    }
     let Ok(path) = model_path(model) else {
         return false;
     };
@@ -521,6 +535,15 @@ pub fn is_verified(model: &ModelDefinition) -> bool {
         return super::found_models::catalog_verified(model);
     }
     verification_receipt_matches(&path, model)
+}
+
+/// Checks a cloud model's key, the whole of its install: it has no file to
+/// verify and nothing to download.
+pub fn verify_cloud_installed(model: &ModelDefinition) -> Result<()> {
+    if model.runtime.is_cloud() {
+        super::groq::require_api_key()?;
+    }
+    Ok(())
 }
 
 pub use super::readiness::{is_ready, needs_check};
@@ -565,7 +588,10 @@ pub fn remove_installed(model: &ModelDefinition) -> Result<()> {
         return super::custom_models::remove(id);
     }
     if !model.runtime.is_gguf() {
-        bail!("{} is managed by macOS and cannot be deleted", model.name);
+        bail!(
+            "{} is not a file on this computer and cannot be deleted",
+            model.name
+        );
     }
     let path = model_path(model)?;
     // A found file is only forgotten.
@@ -737,7 +763,7 @@ pub fn download_with_stage_progress(
     stage: &AtomicU8,
 ) -> Result<PathBuf> {
     let ModelRuntime::Gguf(artifact) = &model.runtime else {
-        bail!("{} is installed and managed by macOS", model.name);
+        bail!("{} has no model file to download", model.name);
     };
     // An import has nothing to download: Hex checks its own copy. A catalog
     // model another app already downloaded is checked and used where it is.
@@ -1164,6 +1190,41 @@ mod tests {
     }
 
     #[test]
+    fn groqs_hosted_whisper_is_offered_only_with_its_lab_and_needs_no_file() {
+        let groq = definition(TranscriptionModelId::GroqWhisperLargeV3Turbo);
+        assert_eq!(groq.available(), crate::labs::groq_cloud_transcription());
+        assert!(groq.runtime.is_cloud());
+        assert!(!groq.streams);
+        assert_eq!(groq.download_bytes(), None);
+        assert_eq!(groq.size_label(), "Cloud");
+        assert!(groq.vocabulary_use() == VocabularyUse::Prompt);
+        // A cloud model has no file to find, download, or delete.
+        assert!(model_path(&groq).is_err());
+        assert!(remove_installed(&groq).is_err());
+        // Its readiness is its API key, nothing else.
+        let key = super::super::groq::has_api_key();
+        assert_eq!(is_installed(&groq, "en"), key);
+        assert_eq!(is_verified(&groq), key);
+        let saved = TranscriptionSelection {
+            model: TranscriptionModelId::GroqWhisperLargeV3Turbo,
+            language: "de".into(),
+        };
+        assert!(validate_saved(&saved).is_ok());
+        let mut settings = crate::app_settings::AppSettings::default();
+        assert!(
+            crate::labs::Feature::GroqCloudTranscription
+                .off_refusal(&settings)
+                .is_none()
+        );
+        settings.transcription = saved;
+        assert!(
+            crate::labs::Feature::GroqCloudTranscription
+                .off_refusal(&settings)
+                .is_some()
+        );
+    }
+
+    #[test]
     fn hebrew_recommends_the_ivrit_fine_tune_with_its_hint() {
         use Recommendation::{Recommended, Vocabulary};
         use TranscriptionModelId::{IvritWhisperLargeV3Turbo, WhisperLargeV3Turbo};
@@ -1398,7 +1459,7 @@ mod tests {
             .iter()
             .filter_map(|model| match &model.runtime {
                 ModelRuntime::Gguf(artifact) => Some(artifact.as_ref()),
-                ModelRuntime::AppleSpeech => None,
+                ModelRuntime::AppleSpeech | ModelRuntime::Groq => None,
             })
             .chain([&SPEECH_DETECTOR_ARTIFACT]);
         for artifact in artifacts {
@@ -1465,7 +1526,9 @@ mod tests {
             .filter(|model| model.streams)
             .map(|model| match &model.runtime {
                 ModelRuntime::Gguf(artifact) => artifact.variant.to_string(),
-                ModelRuntime::AppleSpeech => panic!("a streaming model has a GGUF artifact"),
+                ModelRuntime::AppleSpeech | ModelRuntime::Groq => {
+                    panic!("a streaming model has a GGUF artifact")
+                }
             })
             .collect::<Vec<_>>();
         assert_eq!(
@@ -1952,7 +2015,8 @@ mod tests {
                 QwenCleoAsr17B,
                 IvritWhisperLargeV3Turbo,
                 NbWhisperMedium,
-                KbWhisperMedium
+                KbWhisperMedium,
+                GroqWhisperLargeV3Turbo
             ]
         );
         assert_eq!(

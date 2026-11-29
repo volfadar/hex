@@ -96,12 +96,14 @@ impl ModelSlot {
         match self {
             Self::Loaded(model) => {
                 #[cfg(not(target_os = "macos"))]
-                let backend = Some(model.backend().clone());
+                let backend = model.backend().cloned();
                 #[cfg(target_os = "macos")]
                 let backend = None;
-                let selection = model.gguf_selection().cloned();
-                let model_streams = selection
-                    .as_ref()
+                // A cloud model holds a selection but no GGUF weights, so it
+                // never streams anywhere.
+                let selection = model.selection().cloned();
+                let model_streams = model
+                    .gguf_selection()
                     .is_some_and(|selection| streams_somewhere(model, selection));
                 HeldState::Loaded {
                     selection,

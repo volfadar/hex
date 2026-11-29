@@ -32,10 +32,16 @@ struct Request {
 }
 
 impl Request {
-    /// The worker's first stage: an installed-only request never downloads.
+    /// The worker's first stage: an installed-only request never downloads,
+    /// and a cloud model has nothing to download at all.
     fn first_stage(&self) -> ModelPreparationStage {
         if self.installed_only {
             ModelPreparationStage::Verifying
+        } else if crate::transcription::models::definition(self.selection.model)
+            .runtime
+            .is_cloud()
+        {
+            ModelPreparationStage::Loading
         } else {
             ModelPreparationStage::Downloading
         }
@@ -222,6 +228,12 @@ fn prepare_selection(
         }
         check_canceled()?;
         ModelPreparationStage::Loading.store(stage);
+        if model.runtime.is_cloud() {
+            // A cloud model has no weights and no local speech detector: it
+            // only needs its API key, so this computer stays light.
+            crate::transcription::models::verify_cloud_installed(&model)?;
+            return check_canceled();
+        }
         crate::transcription::speech_detector::prewarm();
         // macOS warms the model to prove it loads. Windows and Linux load it
         // once, when the listener restarts with the new selection.

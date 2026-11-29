@@ -82,7 +82,7 @@ pub(crate) enum ShortcutTarget {
 
 struct PreparedTranscription {
     selection: crate::transcription::models::TranscriptionSelection,
-    transcriber: crate::transcription::local_transcriber::LocalTranscriber,
+    transcriber: crate::transcription::transcriber::Transcriber,
 }
 
 struct ShortcutEdit {
@@ -151,7 +151,7 @@ struct LinuxDesktopHost {
     // Dismissing a load error must not authorize recording with fallback defaults.
     settings_valid: bool,
     shortcut_edit: Option<ShortcutEdit>,
-    prepared_transcriber: Option<crate::transcription::local_transcriber::LocalTranscriber>,
+    prepared_transcriber: Option<crate::transcription::transcriber::Transcriber>,
     transcription_preparation: Option<TranscriptionPreparation>,
     /// The preparation a newer choice superseded, started once that worker
     /// exits so two models never load at once.

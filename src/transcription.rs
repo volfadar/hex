@@ -19,6 +19,7 @@ pub(crate) mod gguf_header;
 pub(crate) mod gguf_session;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub(crate) mod gpu_health;
+pub(crate) mod groq;
 pub(crate) mod hf_endpoint;
 pub(crate) mod keyboard_model_switching;
 pub(crate) mod languages;
@@ -40,6 +41,9 @@ pub(crate) mod speech_detector;
 pub(crate) mod stream;
 pub(crate) mod stream_tuning;
 pub(crate) mod subtitle_credits;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub(crate) mod transcriber;
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 pub(crate) mod transcript;
 
 #[cfg(target_os = "macos")]
@@ -84,6 +88,7 @@ pub struct SpeechBackend {
 pub enum Transcriber {
     Gguf(Box<Parakeet>),
     AppleSpeech(AppleSpeech),
+    Groq(crate::transcription::groq::GroqTranscriber),
 }
 
 #[cfg(target_os = "macos")]
@@ -105,6 +110,9 @@ impl Transcriber {
                 .map(Box::new)
                 .map(Self::Gguf),
             ModelRuntime::AppleSpeech => AppleSpeech::load(selection).map(Self::AppleSpeech),
+            ModelRuntime::Groq => {
+                crate::transcription::groq::GroqTranscriber::load(selection).map(Self::Groq)
+            }
         }
     }
 
@@ -112,15 +120,27 @@ impl Transcriber {
         match self {
             Self::Gguf(model) => model.matches_selection(selection),
             Self::AppleSpeech(model) => model.matches_selection(selection),
+            Self::Groq(model) => model.matches_selection(selection),
+        }
+    }
+
+    /// The selection this model was loaded for, so the engine can say which
+    /// model it holds.
+    pub fn selection(&self) -> Option<&TranscriptionSelection> {
+        match self {
+            Self::Gguf(model) => model.selection(),
+            Self::AppleSpeech(model) => Some(model.selection()),
+            Self::Groq(model) => Some(model.selection()),
         }
     }
 
     /// Brings an idle GGUF model's weights back before audio arrives (see
-    /// [`Parakeet::prewarm`]). Apple Speech has no weights of Hex's to warm.
+    /// [`Parakeet::prewarm`]). Apple Speech and Groq have no weights of Hex's
+    /// to warm.
     pub fn prewarm(&mut self) -> Result<()> {
         match self {
             Self::Gguf(model) => model.prewarm(),
-            Self::AppleSpeech(_) => Ok(()),
+            Self::AppleSpeech(_) | Self::Groq(_) => Ok(()),
         }
     }
 
@@ -133,6 +153,8 @@ impl Transcriber {
                 model.transcribe(&samples)
             }
             Self::AppleSpeech(model) => model.transcribe(&samples).map(|result| result.text),
+            // Groq hears the clip as it is: no backend padding.
+            Self::Groq(model) => model.transcribe(&samples),
         }
     }
 
@@ -161,6 +183,7 @@ impl Transcriber {
                 model.transcribe_segments_in(&samples, language)
             }
             Self::AppleSpeech(model) => model.transcribe(&samples),
+            Self::Groq(model) => model.transcribe_timed(&samples),
         }
     }
 
@@ -174,6 +197,7 @@ impl Transcriber {
             }
             // Apple Speech segments the whole clip itself.
             Self::AppleSpeech(model) => model.transcribe(&samples),
+            Self::Groq(model) => model.transcribe_timed(&samples),
         }
     }
 
@@ -183,6 +207,7 @@ impl Transcriber {
         match self {
             Self::Gguf(model) => model.timestamps(),
             Self::AppleSpeech(_) => crate::transcription::transcript::TimestampLevel::Segment,
+            Self::Groq(model) => model.timestamps(),
         }
     }
 }
@@ -241,6 +266,12 @@ impl WarmTranscriber {
             Some(Transcriber::Gguf(model)) => model.selection(),
             _ => None,
         }
+    }
+
+    /// The selection of the warm model, whatever kind it is, so the engine
+    /// can say which model it holds.
+    pub(crate) fn selection(&self) -> Option<&TranscriptionSelection> {
+        self.active.as_ref().and_then(Transcriber::selection)
     }
 
     /// Silence a live stream of the warm model hears before it finalizes,

@@ -1007,6 +1007,24 @@ fn rows(ui: &Ui) -> Vec<Row> {
             ..ultra
         }
     });
+    // Groq's hosted Whisper sends the clip to Groq, so the card says the audio
+    // leaves this computer, and the row stays on while it is the dictation
+    // model.
+    let groq_locked = Feature::GroqCloudTranscription.managed().is_none()
+        && Feature::GroqCloudTranscription
+            .off_refusal(&ui.settings)
+            .is_some();
+    let groq = row(Feature::GroqCloudTranscription, None);
+    rows.push(if groq.locked || !groq_locked {
+        groq
+    } else {
+        Row {
+            locked: true,
+            about: tr("On while it is the dictation model. Choose another model to turn it off.")
+                .into(),
+            ..groq
+        }
+    });
     if caps.share_shortcut {
         rows.push(row(Feature::ShareShortcut, Some(&KEYBOARD)));
     }

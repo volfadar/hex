@@ -25,9 +25,9 @@ use serde::{Deserialize, Serialize};
 use crate::dictation::StreamingResampler;
 #[cfg(target_os = "macos")]
 use crate::transcription::Transcriber;
-#[cfg(not(target_os = "macos"))]
-use crate::transcription::local_transcriber::LocalTranscriber as Transcriber;
 use crate::transcription::models::TranscriptionSelection;
+#[cfg(not(target_os = "macos"))]
+use crate::transcription::transcriber::Transcriber;
 use crate::transcription::transcript::{Transcript, TranscriptSegment};
 
 use super::chunk_level;
@@ -808,11 +808,11 @@ impl ChunkModel {
 
 /// The engine's model when meetings can share it. Apple Speech runs outside
 /// this process, so a meeting keeps its own rather than queue dictation
-/// behind it.
+/// behind it. A cloud model runs in this process too, so it is shared.
 #[cfg(target_os = "macos")]
 fn engine_model(model: &mut crate::transcription::engine::Model) -> Option<&mut Transcriber> {
     match model.active() {
-        Some(transcriber @ Transcriber::Gguf(_)) => Some(transcriber),
+        Some(transcriber @ (Transcriber::Gguf(_) | Transcriber::Groq(_))) => Some(transcriber),
         _ => None,
     }
 }

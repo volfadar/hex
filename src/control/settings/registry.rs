@@ -662,6 +662,11 @@ pub(super) const KEYS: &[Key] = &[
         "Labs: Parakeet Ultra, Moondream's post-trained Parakeet v3, in the Local transcription picker; stays on while it is the dictation model",
     ),
     key(
+        "labs.groq_cloud_transcription",
+        Kind::Bool,
+        "Labs: Groq's hosted Whisper large-v3-turbo in the Local transcription picker; dictation audio leaves this computer and needs a Groq API key",
+    ),
+    key(
         "labs.standalone_special_keys",
         Kind::Bool,
         "Labs: shortcuts may use Menu, Pause, or Scroll Lock, alone or with modifiers (Linux); off puts such a shortcut back to its default",

@@ -134,24 +134,32 @@ impl LinuxDesktopHost {
         let tracked = selection.clone();
         let worker = std::thread::spawn(move || {
             (|| {
-                if installed_only {
-                    crate::transcription::models::ModelPreparationStage::Verifying
-                        .store(&worker_stage);
-                    crate::transcription::models::verify_installed(&definition, &worker_canceled)?;
+                if definition.runtime.is_gguf() {
+                    if installed_only {
+                        crate::transcription::models::ModelPreparationStage::Verifying
+                            .store(&worker_stage);
+                        crate::transcription::models::verify_installed(
+                            &definition,
+                            &worker_canceled,
+                        )?;
+                    } else {
+                        crate::transcription::models::download_with_stage_progress(
+                            &definition,
+                            &worker_canceled,
+                            &worker_progress,
+                            &worker_stage,
+                        )?;
+                    }
                 } else {
-                    crate::transcription::models::download_with_stage_progress(
-                        &definition,
-                        &worker_canceled,
-                        &worker_progress,
-                        &worker_stage,
-                    )?;
+                    // A cloud model has no file to download or check: its API
+                    // key is the whole of its install.
+                    crate::transcription::models::verify_cloud_installed(&definition)?;
                 }
                 if worker_canceled.load(Ordering::Relaxed) {
                     return Err(color_eyre::eyre::eyre!("model activation canceled"));
                 }
                 crate::transcription::models::ModelPreparationStage::Loading.store(&worker_stage);
-                let transcriber =
-                    crate::transcription::local_transcriber::LocalTranscriber::load(&selection)?;
+                let transcriber = crate::transcription::transcriber::Transcriber::load(&selection)?;
                 if worker_canceled.load(Ordering::Relaxed) {
                     return Err(color_eyre::eyre::eyre!("model activation canceled"));
                 }

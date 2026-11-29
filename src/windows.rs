@@ -29,8 +29,8 @@ use crate::audio::{AudioInput, AudioInputEvent};
 use crate::desktop::events::{
     DictationPhase, EventLog, TranscriptPhase, VoiceEvent, VoiceState, now_ms,
 };
-use crate::transcription::local_transcriber::LocalTranscriber;
 use crate::transcription::models::{TranscriptionModelId, TranscriptionSelection, validate};
+use crate::transcription::transcriber::Transcriber;
 
 const DEFAULT_MODEL: &str = "parakeet_unified_en";
 const DEFAULT_LANGUAGE: &str = "en";
@@ -361,7 +361,7 @@ fn leave_install_working_directory() {
 fn stream_bench(wav: &Path, speed: f64, selection: &TranscriptionSelection) -> Result<()> {
     let samples = crate::transcription::local_transcriber::read_wav_for_parakeet(wav)?;
     let audio_ms = samples.len() / 16;
-    let mut transcriber = LocalTranscriber::load(selection)?;
+    let mut transcriber = Transcriber::load(selection)?;
     // A warm app has already run inputs of this size; exclude first-run setup.
     transcriber.transcribe(&samples)?;
     let started = Instant::now();
@@ -442,7 +442,7 @@ fn capture(
 ) -> Result<()> {
     shutdown.store(false, Ordering::Relaxed);
     let _instance = crate::desktop::instance::acquire("windows-capture")?;
-    let mut transcriber = LocalTranscriber::load(selection)?;
+    let mut transcriber = Transcriber::load(selection)?;
     let input = match device {
         Some(name) => AudioInput::open_matching(name)?,
         None => AudioInput::open_system_default()?,

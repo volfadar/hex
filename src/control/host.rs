@@ -449,6 +449,18 @@ fn use_model(
         )));
     }
     if !status.installed && !install {
+        // A cloud model has nothing to download: its API key is the whole of
+        // its install.
+        if definition.runtime.is_cloud() {
+            return Err(ControlError::new(
+                "not-installed",
+                format!(
+                    "{} isn't installed; it needs a Groq API key: {}",
+                    definition.name,
+                    crate::transcription::groq::missing_key()
+                ),
+            ));
+        }
         return Err(ControlError::new(
             "not-installed",
             format!(
@@ -461,6 +473,12 @@ fn use_model(
     }
     host.choose_model(selection.clone())?;
     if !status.installed {
+        if definition.runtime.is_cloud() {
+            return Ok(ControlReply::done(format!(
+                "Checking {}; Hex switches to it once its API key is there",
+                definition.name
+            )));
+        }
         return Ok(ControlReply::done(format!(
             "Downloading {} ({}); Hex switches to it once it's ready. \
              `hex status` shows progress, `hex model cancel` stops it",
