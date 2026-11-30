@@ -26,15 +26,13 @@ pub(crate) fn is_cloud(selection: &TranscriptionSelection) -> bool {
 /// `None` when no local model is installed: the caller then reports the
 /// cloud failure as it is, rather than pretending it has a fallback.
 pub(crate) fn local_fallback(cloud: &TranscriptionSelection) -> Option<TranscriptionSelection> {
+    let recents = crate::app_settings::AppSettings::read()
+        .ok()
+        .map(|settings| settings.transcription_recents)
+        .unwrap_or_default();
     // The local model this person used before the cloud one.
-    if let Ok(settings) = crate::app_settings::AppSettings::read()
-        && let Some(selection) = settings
-            .transcription_recents
-            .iter()
-            .rev()
-            .find(|selection| installed_local(selection))
-    {
-        return Some(selection.clone());
+    if let Some(selection) = most_recent_local(&recents, installed_local) {
+        return Some(selection);
     }
     // A local model for the same language, in the order Settings recommends.
     choices_for_runtime(&cloud.language)
@@ -47,6 +45,20 @@ pub(crate) fn local_fallback(cloud: &TranscriptionSelection) -> Option<Transcrip
             }
         })
         .find(installed_local)
+}
+
+/// The local model this person used before the cloud one: the most recent
+/// of their models that is installed, skipping the cloud model itself and
+/// any model that is not there.
+fn most_recent_local(
+    recents: &[TranscriptionSelection],
+    installed: impl Fn(&TranscriptionSelection) -> bool,
+) -> Option<TranscriptionSelection> {
+    recents
+        .iter()
+        .rev()
+        .find(|selection| installed(selection))
+        .cloned()
 }
 
 /// Whether `selection` names a local model that is installed and can run.
@@ -89,5 +101,58 @@ mod tests {
     #[test]
     fn a_cloud_model_is_never_its_own_fallback() {
         assert!(!installed_local(&cloud()));
+    }
+
+    /// The fallback is the local model this person used most recently, not
+    /// the first one they ever picked: the recents run newest first.
+    #[test]
+    fn the_most_recent_local_model_is_the_fallback() {
+        let parakeet = TranscriptionSelection {
+            model: TranscriptionModelId::ParakeetUnifiedEnglish,
+            language: "en".into(),
+        };
+        let whisper = TranscriptionSelection {
+            model: TranscriptionModelId::WhisperLargeV3Turbo,
+            language: "en".into(),
+        };
+        let recents = vec![whisper.clone(), parakeet.clone()];
+        assert_eq!(
+            most_recent_local(&recents, |selection| {
+                selection.model == TranscriptionModelId::ParakeetUnifiedEnglish
+            }),
+            Some(parakeet)
+        );
+        assert_eq!(
+            most_recent_local(&recents, |selection| {
+                selection.model == TranscriptionModelId::WhisperLargeV3Turbo
+            }),
+            Some(whisper)
+        );
+    }
+
+    /// A model that is not installed is not a fallback: the recents skip it
+    /// and take the one that is.
+    #[test]
+    fn a_model_that_is_not_installed_is_skipped() {
+        let missing = TranscriptionSelection {
+            model: TranscriptionModelId::ParakeetUnifiedEnglish,
+            language: "en".into(),
+        };
+        let present = TranscriptionSelection {
+            model: TranscriptionModelId::WhisperLargeV3Turbo,
+            language: "en".into(),
+        };
+        let recents = vec![present.clone(), missing];
+        assert_eq!(
+            most_recent_local(&recents, |selection| {
+                selection.model == TranscriptionModelId::WhisperLargeV3Turbo
+            }),
+            Some(present)
+        );
+        assert_eq!(
+            most_recent_local(&recents, |_| false),
+            None,
+            "no model is installed, so there is no fallback"
+        );
     }
 }
