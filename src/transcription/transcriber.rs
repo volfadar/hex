@@ -8,7 +8,7 @@
 
 use std::sync::atomic::AtomicBool;
 
-use color_eyre::eyre::Result;
+use color_eyre::eyre::{Result, eyre};
 
 use crate::transcription::groq::GroqTranscriber;
 use crate::transcription::local_transcriber::{LocalTranscriber, TimedSpan};
@@ -44,6 +44,16 @@ impl Transcriber {
         }
         LocalTranscriber::load_cancellable(selection, canceled)
             .map(|model| Self::Gguf(Box::new(model)))
+    }
+
+    /// The local model that answers when the cloud model cannot, loaded now:
+    /// the local model this person used before the cloud one, when it is
+    /// still installed, else one Settings recommends for the same language.
+    fn load_local(cloud: &TranscriptionSelection) -> Result<Box<LocalTranscriber>> {
+        let selection = crate::transcription::fallback::local_fallback(cloud).ok_or_else(|| {
+            eyre!("no local speech model is installed to answer for the cloud one")
+        })?;
+        LocalTranscriber::load(&selection).map(Box::new)
     }
 
     /// Whether this model is the one `selection` names.
@@ -88,44 +98,146 @@ impl Transcriber {
     }
 
     /// Transcribes a complete 16 kHz clip.
+    ///
+    /// A cloud model that cannot answer falls back to the local model that
+    /// is already installed: a failed request would otherwise lose the
+    /// dictation, and the local model is right there.
     pub(crate) fn transcribe(&mut self, samples: &[f32]) -> Result<String> {
-        match self {
+        let mut cloud = None;
+        let result = match self {
             Self::Gguf(model) => model.transcribe(samples),
-            Self::Groq(model) => model.transcribe(samples),
+            Self::Groq(model) => {
+                cloud = Some(model.selection().clone());
+                model.transcribe(samples)
+            }
+        };
+        let Some(selection) = cloud else {
+            return result;
+        };
+        match result {
+            Ok(text) => Ok(text),
+            Err(error) => {
+                tracing::warn!(%error, "the cloud model could not answer; the local model will");
+                let mut local = match Self::load_local(&selection) {
+                    Ok(local) => local,
+                    Err(load) => {
+                        tracing::warn!(%load, "the local model could not be loaded");
+                        return Err(error);
+                    }
+                };
+                local.transcribe(samples)
+            }
         }
     }
 
     /// A whole clip as a dictation run transcribes it, padded as a local
     /// model's clip is.
+    ///
+    /// A cloud model that cannot answer falls back to the local model that
+    /// is already installed, as [`Self::transcribe`] does.
     pub(crate) fn transcribe_clip(&mut self, samples: Vec<f32>) -> Result<String> {
-        match self {
-            Self::Gguf(model) => model.transcribe_clip(samples),
-            Self::Groq(model) => model.transcribe(&samples),
+        let mut cloud = None;
+        let result = match self {
+            Self::Gguf(model) => return model.transcribe_clip(samples),
+            Self::Groq(model) => {
+                cloud = Some(model.selection().clone());
+                model.transcribe(&samples)
+            }
+        };
+        let Some(selection) = cloud else {
+            return result;
+        };
+        match result {
+            Ok(text) => Ok(text),
+            Err(error) => {
+                tracing::warn!(%error, "the cloud model could not answer; the local model will");
+                let mut local = match Self::load_local(&selection) {
+                    Ok(local) => local,
+                    Err(load) => {
+                        tracing::warn!(%load, "the local model could not be loaded");
+                        return Err(error);
+                    }
+                };
+                local.transcribe_clip(samples)
+            }
         }
     }
 
     /// A complete clip with its own native timings.
+    ///
+    /// A cloud model that cannot answer falls back to the local model that
+    /// is already installed, as [`Self::transcribe`] does.
     pub(crate) fn transcribe_timed(&mut self, samples: Vec<f32>) -> Result<Transcript> {
-        match self {
-            Self::Gguf(model) => model.transcribe_timed(samples),
-            Self::Groq(model) => model.transcribe_timed(&samples),
+        let mut cloud = None;
+        let result = match self {
+            Self::Gguf(model) => return model.transcribe_timed(samples),
+            Self::Groq(model) => {
+                cloud = Some(model.selection().clone());
+                model.transcribe_timed(&samples)
+            }
+        };
+        let Some(selection) = cloud else {
+            return result;
+        };
+        match result {
+            Ok(transcript) => Ok(transcript),
+            Err(error) => {
+                tracing::warn!(%error, "the cloud model could not answer; the local model will");
+                let mut local = match Self::load_local(&selection) {
+                    Ok(local) => local,
+                    Err(load) => {
+                        tracing::warn!(%load, "the local model could not be loaded");
+                        return Err(error);
+                    }
+                };
+                local.transcribe_timed(samples)
+            }
         }
     }
 
     /// One meeting chunk with segment and word timings.
+    ///
+    /// A cloud model that cannot answer falls back to the local model that
+    /// is already installed, as [`Self::transcribe`] does.
     pub(crate) fn transcribe_segments(&mut self, samples: Vec<f32>) -> Result<Transcript> {
-        match self {
-            Self::Gguf(model) => model.transcribe_segments(samples),
-            Self::Groq(model) => model.transcribe_timed(&samples),
+        let mut cloud = None;
+        let result = match self {
+            Self::Gguf(model) => return model.transcribe_segments(samples),
+            Self::Groq(model) => {
+                cloud = Some(model.selection().clone());
+                model.transcribe_timed(&samples)
+            }
+        };
+        let Some(selection) = cloud else {
+            return result;
+        };
+        match result {
+            Ok(transcript) => Ok(transcript),
+            Err(error) => {
+                tracing::warn!(%error, "the cloud model could not answer; the local model will");
+                let mut local = match Self::load_local(&selection) {
+                    Ok(local) => local,
+                    Err(load) => {
+                        tracing::warn!(%load, "the local model could not be loaded");
+                        return Err(error);
+                    }
+                };
+                local.transcribe_segments(samples)
+            }
         }
     }
 
     /// Text and word times (ms from the clip's start) for a capture. A model
     /// without word times gives its segments instead.
+    ///
+    /// A cloud model that cannot answer falls back to the local model that
+    /// is already installed, as [`Self::transcribe`] does.
     pub(crate) fn transcribe_words(&mut self, samples: &[f32]) -> Result<(String, Vec<TimedSpan>)> {
-        match self {
+        let mut cloud = None;
+        let result = match self {
             Self::Gguf(model) => model.transcribe_words(samples),
             Self::Groq(model) => {
+                cloud = Some(model.selection().clone());
                 let transcript = model.transcribe_timed(samples)?;
                 let spans = if transcript.words.is_empty() {
                     transcript.segments
@@ -137,6 +249,23 @@ impl Transcriber {
                     .map(|word| (word.start_ms, word.end_ms, word.text))
                     .collect();
                 Ok((transcript.text, words))
+            }
+        };
+        let Some(selection) = cloud else {
+            return result;
+        };
+        match result {
+            Ok(words) => Ok(words),
+            Err(error) => {
+                tracing::warn!(%error, "the cloud model could not answer; the local model will");
+                let mut local = match Self::load_local(&selection) {
+                    Ok(local) => local,
+                    Err(load) => {
+                        tracing::warn!(%load, "the local model could not be loaded");
+                        return Err(error);
+                    }
+                };
+                local.transcribe_words(samples)
             }
         }
     }

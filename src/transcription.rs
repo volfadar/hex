@@ -12,6 +12,7 @@ pub(crate) mod cpu_floor;
 pub(crate) mod custom_models;
 pub(crate) mod definitions;
 pub(crate) mod engine;
+pub(crate) mod fallback;
 pub(crate) mod file_transcript;
 pub(crate) mod found_models;
 pub(crate) mod gguf_header;
@@ -47,7 +48,7 @@ pub(crate) mod transcriber;
 pub(crate) mod transcript;
 
 #[cfg(target_os = "macos")]
-use color_eyre::eyre::Result;
+use color_eyre::eyre::{Result, eyre};
 use serde::{Deserialize, Serialize};
 
 #[cfg(target_os = "macos")]
@@ -144,10 +145,33 @@ impl Transcriber {
         }
     }
 
+    /// The selection of the cloud model this holds, if it is one.
+    fn cloud_selection(&self) -> Option<&TranscriptionSelection> {
+        match self {
+            Self::Groq(model) => Some(model.selection()),
+            _ => None,
+        }
+    }
+
+    /// The local model that answers when the cloud model cannot, loaded now:
+    /// the local model this person used before the cloud one, when it is
+    /// still installed, else one Settings recommends for the same language.
+    fn load_local(cloud: &TranscriptionSelection) -> Result<Self> {
+        let selection = crate::transcription::fallback::local_fallback(cloud).ok_or_else(|| {
+            eyre!("no local speech model is installed to answer for the cloud one")
+        })?;
+        Self::load_selection(&selection)
+    }
+
     /// Transcribe normalized 16 kHz audio. Backend padding is applied once here,
     /// before GGUF chunking or any hex retranscription.
+    ///
+    /// A cloud model that cannot answer falls back to the local model that
+    /// is already installed: a failed request would otherwise lose the
+    /// dictation, and the local model is right there.
     pub fn transcribe(&mut self, mut samples: Vec<f32>) -> Result<String> {
-        match self {
+        let cloud = self.cloud_selection().cloned();
+        let result = match self {
             Self::Gguf(model) => {
                 pad_gguf_samples(&mut samples, model.model_id());
                 model.transcribe(&samples)
@@ -155,23 +179,65 @@ impl Transcriber {
             Self::AppleSpeech(model) => model.transcribe(&samples).map(|result| result.text),
             // Groq hears the clip as it is: no backend padding.
             Self::Groq(model) => model.transcribe(&samples),
+        };
+        let Some(selection) = cloud else {
+            return result;
+        };
+        match result {
+            Ok(text) => Ok(text),
+            Err(error) => {
+                tracing::warn!(%error, "the cloud model could not answer; the local model will");
+                let mut local = match Self::load_local(&selection) {
+                    Ok(local) => local,
+                    Err(load) => {
+                        tracing::warn!(%load, "the local model could not be loaded");
+                        return Err(error);
+                    }
+                };
+                let text = local.transcribe(samples)?;
+                Ok(text)
+            }
         }
     }
 
     /// Transcribe one normalized segment with the same input preparation as
     /// plain dictation. The caller retains ownership of segment offsets.
+    ///
+    /// A cloud model that cannot answer falls back to the local model that
+    /// is already installed, as [`Self::transcribe`] does.
     pub fn transcribe_segments(&mut self, mut samples: Vec<f32>) -> Result<Transcript> {
-        match self {
+        let cloud = self.cloud_selection().cloned();
+        let result = match self {
             Self::Gguf(model) => {
                 pad_gguf_samples(&mut samples, model.model_id());
                 model.transcribe_segments(&samples)
             }
             Self::AppleSpeech(model) => model.transcribe(&samples),
+            Self::Groq(model) => model.transcribe_timed(&samples),
+        };
+        let Some(selection) = cloud else {
+            return result;
+        };
+        match result {
+            Ok(transcript) => Ok(transcript),
+            Err(error) => {
+                tracing::warn!(%error, "the cloud model could not answer; the local model will");
+                let mut local = match Self::load_local(&selection) {
+                    Ok(local) => local,
+                    Err(load) => {
+                        tracing::warn!(%load, "the local model could not be loaded");
+                        return Err(error);
+                    }
+                };
+                let transcript = local.transcribe_segments(samples)?;
+                Ok(transcript)
+            }
         }
     }
 
     /// [`Self::transcribe_segments`] in `language` for this run only. Apple
-    /// Speech keeps the locale it was loaded with.
+    /// Speech keeps the locale it was loaded with; a cloud model keeps the
+    /// language it was picked for.
     pub fn transcribe_segments_in(
         &mut self,
         mut samples: Vec<f32>,
@@ -189,8 +255,12 @@ impl Transcriber {
 
     /// A complete clip with its native timings, padded exactly as
     /// [`Self::transcribe`] pads it so the text matches an untimed request.
+    ///
+    /// A cloud model that cannot answer falls back to the local model that
+    /// is already installed, as [`Self::transcribe`] does.
     pub fn transcribe_timed(&mut self, mut samples: Vec<f32>) -> Result<Transcript> {
-        match self {
+        let cloud = self.cloud_selection().cloned();
+        let result = match self {
             Self::Gguf(model) => {
                 pad_gguf_samples(&mut samples, model.model_id());
                 model.transcribe_timed(&samples)
@@ -198,6 +268,24 @@ impl Transcriber {
             // Apple Speech segments the whole clip itself.
             Self::AppleSpeech(model) => model.transcribe(&samples),
             Self::Groq(model) => model.transcribe_timed(&samples),
+        };
+        let Some(selection) = cloud else {
+            return result;
+        };
+        match result {
+            Ok(transcript) => Ok(transcript),
+            Err(error) => {
+                tracing::warn!(%error, "the cloud model could not answer; the local model will");
+                let mut local = match Self::load_local(&selection) {
+                    Ok(local) => local,
+                    Err(load) => {
+                        tracing::warn!(%load, "the local model could not be loaded");
+                        return Err(error);
+                    }
+                };
+                let transcript = local.transcribe_timed(samples)?;
+                Ok(transcript)
+            }
         }
     }
 
@@ -209,6 +297,33 @@ impl Transcriber {
             Self::AppleSpeech(_) => crate::transcription::transcript::TimestampLevel::Segment,
             Self::Groq(model) => model.timestamps(),
         }
+    }
+}
+
+/// A GGUF model's own transcript, as Hex's: its segments and its words keep
+/// their times on the clip's timeline.
+#[cfg(target_os = "macos")]
+fn segments_from(result: transcribe_cpp::Transcript) -> Transcript {
+    Transcript {
+        text: result.text,
+        segments: result
+            .segments
+            .into_iter()
+            .map(|segment| TranscriptSegment {
+                start_ms: segment.t0_ms,
+                end_ms: segment.t1_ms,
+                text: segment.text,
+            })
+            .collect(),
+        words: result
+            .words
+            .into_iter()
+            .map(|word| TranscriptSegment {
+                start_ms: word.t0_ms,
+                end_ms: word.t1_ms,
+                text: word.text,
+            })
+            .collect(),
     }
 }
 
