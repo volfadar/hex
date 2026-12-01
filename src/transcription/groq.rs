@@ -349,7 +349,10 @@ impl<'a> Multipart<'a> {
             )
             .as_bytes(),
         );
-        let epilogue = format!("--{boundary}--\r\n").into_bytes();
+        // A multipart boundary begins after CRLF. Without it the closing
+        // marker touches the PCM bytes and Groq rejects timed requests with
+        // `unexpected EOF` instead of reading the clip.
+        let epilogue = format!("\r\n--{boundary}--\r\n").into_bytes();
         Ok(Self {
             boundary,
             preamble,
@@ -548,6 +551,22 @@ mod tests {
         assert!(text.contains("filename=\"audio.wav\""));
         assert!(text.contains("Content-Type: audio/wav"));
         assert!(text.ends_with("--\r\n"));
+    }
+
+    /// The closing boundary is a new MIME delimiter, not bytes appended to
+    /// the audio. Groq's timed-transcription parser rejects the request when
+    /// this CRLF is missing.
+    #[test]
+    fn the_closing_boundary_is_separate_from_the_audio() {
+        let samples = vec![0.25; 4];
+        let bytes = body_bytes(Format::Verbose, Some("en"), None, &samples);
+        let start = bytes
+            .windows(4)
+            .position(|window| window == b"RIFF")
+            .expect("the body carries a RIFF header");
+        let data_end = start + 44 + samples.len() * 2;
+        assert_eq!(&bytes[data_end..data_end + 4], b"\r\n--");
+        assert!(bytes.ends_with(b"--\r\n"));
     }
 
     #[test]
