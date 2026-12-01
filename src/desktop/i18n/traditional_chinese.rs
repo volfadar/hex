@@ -22,6 +22,16 @@ pub(super) fn table() -> &'static HashMap<&'static str, String> {
 
 /// Simplified Chinese text in Traditional characters and Taiwan wording.
 fn convert(simplified: &str) -> String {
+    convert_with(simplified, true)
+}
+
+/// Speech in Traditional characters and Taiwan wording. Unlike interface
+/// copy, it keeps English quotation marks exactly as Groq heard them.
+pub(super) fn convert_speech(simplified: &str) -> String {
+    convert_with(simplified, false)
+}
+
+fn convert_with(simplified: &str, taiwan_quotes: bool) -> String {
     let phrases = phrases();
     let characters = characters();
     let input: Vec<char> = simplified.chars().collect();
@@ -36,7 +46,12 @@ fn convert(simplified: &str) -> String {
             }
         }
         let character = input[index];
-        output.push(characters.get(&character).copied().unwrap_or(character));
+        let converted = if !taiwan_quotes && matches!(character, '“' | '”') {
+            character
+        } else {
+            characters.get(&character).copied().unwrap_or(character)
+        };
+        output.push(converted);
         index += 1;
     }
     output

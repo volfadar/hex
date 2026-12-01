@@ -273,6 +273,34 @@ pub(crate) fn preferred_language() -> String {
     system_language()
 }
 
+/// Whether Chinese speech should be written in Traditional characters and
+/// Taiwan wording. macOS's whole preferred-language list counts, not only
+/// its first entry: a bilingual person can prefer English first and still
+/// write Chinese in Traditional characters.
+pub(crate) fn prefers_traditional_chinese() -> bool {
+    if current() == TRADITIONAL_CHINESE_COLUMN {
+        return true;
+    }
+    #[cfg(target_os = "macos")]
+    if has_traditional_chinese(macos_preferred_locales().iter().map(String::as_str)) {
+        return true;
+    }
+    column_for_language_tag(&preferred_locale()) == TRADITIONAL_CHINESE_COLUMN
+}
+
+/// Whether any locale asks for Traditional Chinese characters.
+fn has_traditional_chinese<'a>(locales: impl IntoIterator<Item = &'a str>) -> bool {
+    locales
+        .into_iter()
+        .any(|locale| column_for_language_tag(locale) == TRADITIONAL_CHINESE_COLUMN)
+}
+
+/// Simplified Chinese text in Traditional characters and Taiwan wording.
+/// Other writing, English included, passes through unchanged.
+pub(crate) fn traditional_chinese_text(text: &str) -> String {
+    traditional_chinese::convert_speech(text)
+}
+
 #[cfg(target_os = "macos")]
 fn macos_preferred_language() -> Option<String> {
     primary_subtag(&macos_preferred_locale()?)
@@ -281,15 +309,28 @@ fn macos_preferred_language() -> Option<String> {
 /// The first entry of `NSLocale.preferredLanguages`, such as `zh-Hant-TW`.
 #[cfg(target_os = "macos")]
 fn macos_preferred_locale() -> Option<String> {
+    macos_preferred_locales().into_iter().next()
+}
+
+/// Every entry of `NSLocale.preferredLanguages`, in the person's order.
+#[cfg(target_os = "macos")]
+fn macos_preferred_locales() -> Vec<String> {
     use objc2::msg_send;
     use objc2::rc::Retained;
     use objc2::runtime::AnyClass;
     use objc2_foundation::{NSArray, NSString};
 
-    let class = AnyClass::get(c"NSLocale")?;
+    let Some(class) = AnyClass::get(c"NSLocale") else {
+        return Vec::new();
+    };
     let languages: Option<Retained<NSArray<NSString>>> =
         unsafe { msg_send![class, preferredLanguages] };
-    Some(languages?.firstObject()?.to_string())
+    let Some(languages) = languages else {
+        return Vec::new();
+    };
+    (0..languages.count())
+        .map(|index| languages.objectAtIndex(index).to_string())
+        .collect()
 }
 
 /// `pt-BR` and `zh-Hans-CN` yield `pt` and `zh`.
@@ -599,6 +640,17 @@ mod tests {
         assert_eq!(locale, "zh_TW.UTF-8");
         assert_eq!(column_for_language_tag(&locale), TRADITIONAL_CHINESE_COLUMN);
         assert_eq!(locale_from_env(Some("C"), None, None), "");
+    }
+
+    /// A bilingual person's second preferred language still chooses the
+    /// Chinese script for speech: English can remain the interface language.
+    #[test]
+    fn any_preferred_traditional_chinese_locale_chooses_traditional_speech() {
+        use super::has_traditional_chinese;
+        assert!(has_traditional_chinese(["en-US", "zh-Hant-US"]));
+        assert!(has_traditional_chinese(["en-US", "zh-TW"]));
+        assert!(!has_traditional_chinese(["en-US", "zh-Hans-CN"]));
+        assert!(!has_traditional_chinese(["en-US", "ja-JP"]));
     }
 
     #[test]

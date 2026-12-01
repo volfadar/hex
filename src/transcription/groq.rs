@@ -20,7 +20,7 @@ use std::time::Duration;
 use color_eyre::eyre::{Result, WrapErr, bail, eyre};
 use serde::Deserialize;
 
-use crate::transcription::models::TranscriptionSelection;
+use crate::transcription::models::{AUTO_LANGUAGE, TranscriptionSelection};
 use crate::transcription::transcript::{TimestampLevel, Transcript, TranscriptSegment};
 
 /// Groq's hosted Whisper model.
@@ -129,12 +129,27 @@ impl GroqTranscriber {
     /// The clip's text, as Groq hears it.
     pub(crate) fn transcribe(&mut self, samples: &[f32]) -> Result<String> {
         let answer = self.send(samples, Format::Text)?;
-        Ok(answer.text.trim().to_owned())
+        Ok(finish_text(
+            answer.text.trim().to_owned(),
+            self.prefers_traditional_chinese(),
+        ))
     }
 
     /// The clip's text with Groq's own segment times.
     pub(crate) fn transcribe_timed(&mut self, samples: &[f32]) -> Result<Transcript> {
-        Ok(self.send(samples, Format::Verbose)?.with_segments())
+        let transcript = self.send(samples, Format::Verbose)?.with_segments();
+        Ok(finish_transcript(
+            transcript,
+            self.prefers_traditional_chinese(),
+        ))
+    }
+
+    /// Auto leaves the language to Groq, so English and Chinese can share
+    /// one clip. The person's preferred locales choose only the Chinese
+    /// script afterwards; they never constrain what Groq listens for.
+    fn prefers_traditional_chinese(&self) -> bool {
+        matches!(self.selection.language.as_str(), AUTO_LANGUAGE | "zh")
+            && crate::desktop::i18n::prefers_traditional_chinese()
     }
 
     /// The request: one whole clip, as a streamed WAV file in a multipart
@@ -183,6 +198,27 @@ impl GroqTranscriber {
         let definition = crate::transcription::models::definition(self.selection.model);
         definition.runtime_language_hint(&self.selection.language)
     }
+}
+
+/// The answer in the person's Chinese script, with English left alone.
+fn finish_text(text: String, traditional_chinese: bool) -> String {
+    if traditional_chinese {
+        crate::desktop::i18n::traditional_chinese_text(&text)
+    } else {
+        text
+    }
+}
+
+/// Every part of a timed answer in the same script as its text.
+fn finish_transcript(mut transcript: Transcript, traditional_chinese: bool) -> Transcript {
+    if !traditional_chinese {
+        return transcript;
+    }
+    transcript.text = crate::desktop::i18n::traditional_chinese_text(&transcript.text);
+    for span in transcript.segments.iter_mut().chain(&mut transcript.words) {
+        span.text = crate::desktop::i18n::traditional_chinese_text(&span.text);
+    }
+    transcript
 }
 
 /// Whether this run's job was abandoned, so a request never starts after it.
@@ -687,6 +723,37 @@ mod tests {
         assert_eq!(transcript.segments[0].start_ms, 0);
         assert_eq!(transcript.segments[0].end_ms, 1_500);
         assert_eq!(transcript.segments[0].text, "Hello world.");
+    }
+
+    /// Bilingual detection stays with Groq; afterwards a Traditional
+    /// Chinese preference changes the Chinese script, never the English.
+    #[test]
+    fn a_traditional_preference_keeps_english_and_traditionalizes_chinese() {
+        let answer = Answer {
+            text: "I would like to schedule a meeting tomorrow. 我们明天下午三点在台北开会,然后一起检查这份报告。".into(),
+            segments: vec![Segment {
+                start: 0.0,
+                end: 7.86,
+                text: "I would like to schedule a meeting tomorrow. 我们明天下午三点在台北开会,然后一起检查这份报告。".into(),
+            }],
+        };
+        let mut transcript = answer.with_segments();
+        transcript.words = transcript.segments.clone();
+        let transcript = finish_transcript(transcript, true);
+        let expected = "I would like to schedule a meeting tomorrow. 我們明天下午三點在台北開會,然後一起檢查這份報告。";
+        assert_eq!(transcript.text, expected);
+        for span in transcript.segments.iter().chain(&transcript.words) {
+            assert_eq!(span.text, expected);
+        }
+        assert_eq!(
+            finish_text("English and 简体中文".into(), false),
+            "English and 简体中文"
+        );
+        assert_eq!(
+            finish_text("“English” and 简体中文".into(), true),
+            "“English” and 簡體中文",
+            "English punctuation is not Taiwanese interface punctuation"
+        );
     }
 
     #[test]
