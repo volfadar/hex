@@ -1192,7 +1192,10 @@ mod tests {
     #[test]
     fn openrouters_hosted_model_is_offered_only_with_its_lab_and_needs_no_file() {
         let openrouter = definition(TranscriptionModelId::OpenRouterQwen3Asr17B);
-        assert_eq!(openrouter.available(), crate::labs::openrouter_cloud_transcription());
+        assert_eq!(
+            openrouter.available(),
+            crate::labs::openrouter_cloud_transcription()
+        );
         assert!(openrouter.runtime.is_cloud());
         assert!(!openrouter.streams);
         assert_eq!(openrouter.download_bytes(), None);
@@ -1498,7 +1501,7 @@ mod tests {
             .iter()
             .filter_map(|model| match &model.runtime {
                 ModelRuntime::Gguf(artifact) => Some(artifact.as_ref()),
-                ModelRuntime::AppleSpeech => None,
+                ModelRuntime::AppleSpeech | ModelRuntime::OpenRouter => None,
             })
             .chain([&SPEECH_DETECTOR_ARTIFACT]);
         for artifact in artifacts {

@@ -30,7 +30,6 @@ mod dictation_menu;
 mod dictation_mic;
 mod failures;
 mod french;
-mod openrouter;
 mod history;
 mod history_actions;
 mod horizon_typing;
@@ -53,6 +52,7 @@ mod middle_mouse;
 mod model_switch;
 pub(crate) mod numbers;
 mod onboarding;
+mod openrouter;
 mod paste_inspector;
 mod portuguese;
 mod rise_and_fall;
@@ -289,6 +289,7 @@ pub(crate) fn prefers_traditional_chinese() -> bool {
 }
 
 /// Whether any locale asks for Traditional Chinese characters.
+#[cfg(any(target_os = "macos", test))]
 fn has_traditional_chinese<'a>(locales: impl IntoIterator<Item = &'a str>) -> bool {
     locales
         .into_iter()

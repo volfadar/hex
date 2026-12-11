@@ -318,7 +318,20 @@ fn refusal(status: u16, code: &str, model: &str) -> ControlReply {
 /// An imported model has no `hex model install` id, so it is checked where it
 /// was imported instead.
 fn not_ready(model: &str) -> String {
-    if model.starts_with("custom-") {
+    // A cloud model has nothing to download: its API key is its whole install.
+    let cloud = model
+        .parse::<crate::transcription::models::TranscriptionModelId>()
+        .is_ok_and(|id| {
+            crate::transcription::models::definition(id)
+                .runtime
+                .is_cloud()
+        });
+    if cloud {
+        format!(
+            "`{model}` can't run yet: {}",
+            crate::transcription::openrouter::missing_key()
+        )
+    } else if model.starts_with("custom-") {
         format!("`{model}` isn't ready; check it in Hex's model picker")
     } else {
         format!("`{model}` isn't downloaded; run `hex model install {model}`")

@@ -235,7 +235,9 @@ pub(super) fn blurb(def: &ModelDefinition) -> &'static str {
         M::KbWhisperMedium => tr("Whisper, tuned for Swedish by its National Library"),
         M::GraniteSpeech5 => tr("IBM's model for seven languages, with punctuation"),
         M::AppleSpeech => tr("Apple's speech recognition, kept up to date by macOS"),
-        M::OpenRouterQwen3Asr17B => tr("OpenRouter's hosted Qwen3-ASR. Your audio leaves this computer"),
+        M::OpenRouterQwen3Asr17B => {
+            tr("OpenRouter's hosted Qwen3-ASR. Your audio leaves this computer")
+        }
         M::Custom(_) => "",
     }
 }

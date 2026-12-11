@@ -30,7 +30,10 @@ pub(super) const FRENCH: &[(&str, &str)] = &[
 ];
 
 pub(super) const PORTUGUESE: &[(&str, &str)] = &[
-    ("OpenRouter cloud transcription", "Transcrição na nuvem da OpenRouter"),
+    (
+        "OpenRouter cloud transcription",
+        "Transcrição na nuvem da OpenRouter",
+    ),
     (
         "Send dictation audio to OpenRouter's hosted Qwen3-ASR model instead of running speech recognition on this computer",
         "Envia o áudio da ditação para o modelo Qwen3-ASR hospedado pela OpenRouter em vez de fazer o reconhecimento de fala neste computador",
@@ -43,7 +46,10 @@ pub(super) const PORTUGUESE: &[(&str, &str)] = &[
 ];
 
 pub(super) const RUSSIAN: &[(&str, &str)] = &[
-    ("OpenRouter cloud transcription", "Облачная транскрипция OpenRouter"),
+    (
+        "OpenRouter cloud transcription",
+        "Облачная транскрипция OpenRouter",
+    ),
     (
         "Send dictation audio to OpenRouter's hosted Qwen3-ASR model instead of running speech recognition on this computer",
         "Отправляет аудио диктовки в размещённую OpenRouter модель Qwen3-ASR вместо распознавания речи на этом компьютере",
@@ -56,7 +62,10 @@ pub(super) const RUSSIAN: &[(&str, &str)] = &[
 ];
 
 pub(super) const HUNGARIAN: &[(&str, &str)] = &[
-    ("OpenRouter cloud transcription", "OpenRouter felhőalapú átírás"),
+    (
+        "OpenRouter cloud transcription",
+        "OpenRouter felhőalapú átírás",
+    ),
     (
         "Send dictation audio to OpenRouter's hosted Qwen3-ASR model instead of running speech recognition on this computer",
         "A diktálás hangját a OpenRouter által hosztolt Qwen3-ASR modellhez küldi, ahelyett hogy ezen a számítógépen futtatná a beszédfelismerést",
@@ -69,7 +78,10 @@ pub(super) const HUNGARIAN: &[(&str, &str)] = &[
 ];
 
 pub(super) const TURKISH: &[(&str, &str)] = &[
-    ("OpenRouter cloud transcription", "OpenRouter bulut transkripsiyonu"),
+    (
+        "OpenRouter cloud transcription",
+        "OpenRouter bulut transkripsiyonu",
+    ),
     (
         "Send dictation audio to OpenRouter's hosted Qwen3-ASR model instead of running speech recognition on this computer",
         "Konuşma tanımayı bu bilgisayarda çalıştırmak yerine dikte sesini OpenRouter'un barındırdığı Qwen3-ASR modeline gönderir",

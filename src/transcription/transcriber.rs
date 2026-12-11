@@ -10,9 +10,9 @@ use std::sync::atomic::AtomicBool;
 
 use color_eyre::eyre::{Result, eyre};
 
-use crate::transcription::openrouter::OpenRouterTranscriber;
-use crate::transcription::local_transcriber::{LocalTranscriber, TimedSpan};
+use crate::transcription::local_transcriber::LocalTranscriber;
 use crate::transcription::models::{TranscriptionModelId, TranscriptionSelection};
+use crate::transcription::openrouter::OpenRouterTranscriber;
 use crate::transcription::transcript::{TimestampLevel, Transcript};
 
 /// The model a listener holds.
@@ -159,34 +159,34 @@ impl Transcriber {
         Self::with_fallback(cloud, result, |local| local.transcribe_segments(samples))
     }
 
-    /// Text and word times (ms from the clip's start) for a capture. A model
-    /// without word times gives its segments instead.
-    ///
-    /// A cloud model that cannot answer falls back to the local model that
-    /// is already installed, as [`Self::transcribe`] does.
-    pub(crate) fn transcribe_words(&mut self, samples: &[f32]) -> Result<(String, Vec<TimedSpan>)> {
+    /// [`Self::transcribe_segments`] in `language` for this run only, on the
+    /// model already loaded (Labs › Transcribe meetings again).
+    pub(crate) fn transcribe_segments_in(
+        &mut self,
+        samples: Vec<f32>,
+        language: &str,
+    ) -> Result<Transcript> {
         let (cloud, result) = match self {
-            Self::Gguf(model) => (None, model.transcribe_words(samples)),
+            Self::Gguf(model) => return model.transcribe_segments_in(samples, language),
             Self::OpenRouter(model) => {
                 let selection = model.selection().clone();
-                // The answer's own error stays in the result, so a failed
-                // request reaches the fallback instead of leaving here.
-                let result = model.transcribe_timed(samples).map(|transcript| {
-                    let spans = if transcript.words.is_empty() {
-                        transcript.segments
-                    } else {
-                        transcript.words
-                    };
-                    let words = spans
-                        .into_iter()
-                        .map(|word| (word.start_ms, word.end_ms, word.text))
-                        .collect();
-                    (transcript.text, words)
-                });
-                (Some(selection), result)
+                (
+                    Some(selection),
+                    model.transcribe_timed_in(&samples, language),
+                )
             }
         };
-        Self::with_fallback(cloud, result, |local| local.transcribe_words(samples))
+        Self::with_fallback(cloud, result, |local| {
+            local.transcribe_segments_in(samples, language)
+        })
+    }
+
+    /// Whether the loaded model can stream; a cloud model answers whole clips.
+    pub(crate) fn supports_streaming(&self) -> bool {
+        match self {
+            Self::Gguf(model) => model.supports_streaming(),
+            Self::OpenRouter(_) => false,
+        }
     }
 
     /// A cloud request that failed, answered by the installed local model.

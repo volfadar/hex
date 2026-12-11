@@ -20,7 +20,6 @@ pub(crate) mod gguf_header;
 pub(crate) mod gguf_session;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub(crate) mod gpu_health;
-pub(crate) mod openrouter;
 pub(crate) mod hf_endpoint;
 pub(crate) mod keyboard_model_switching;
 pub(crate) mod languages;
@@ -29,6 +28,7 @@ pub(crate) mod local_transcriber;
 pub(crate) mod model_benchmarks;
 pub(crate) mod model_details;
 pub(crate) mod models;
+pub(crate) mod openrouter;
 pub(crate) mod other_model;
 pub(crate) mod pause_segmenter;
 pub(crate) mod pieces;
@@ -112,7 +112,8 @@ impl Transcriber {
                 .map(Self::Gguf),
             ModelRuntime::AppleSpeech => AppleSpeech::load(selection).map(Self::AppleSpeech),
             ModelRuntime::OpenRouter => {
-                crate::transcription::openrouter::OpenRouterTranscriber::load(selection).map(Self::OpenRouter)
+                crate::transcription::openrouter::OpenRouterTranscriber::load(selection)
+                    .map(Self::OpenRouter)
             }
         }
     }

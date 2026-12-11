@@ -1265,6 +1265,19 @@
       ],
       "summary": "On Wayland desktops that offer it, such as Hyprland, the desktop binds the exact keys you record, without a config edit",
       "title": "Compositor shortcuts"
+    },
+    {
+      "added": "2026-12-11",
+      "group": "models",
+      "groupTitle": "Models",
+      "id": "openrouter-cloud-transcription",
+      "oses": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "summary": "Send dictation audio to OpenRouter's hosted Qwen3-ASR model instead of running speech recognition on this computer",
+      "title": "OpenRouter cloud transcription"
     }
   ]
 }

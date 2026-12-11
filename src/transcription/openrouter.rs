@@ -149,6 +149,19 @@ impl OpenRouterTranscriber {
         ))
     }
 
+    /// [`Self::transcribe_timed`] in `language` for this request only (Labs ›
+    /// Transcribe meetings again).
+    pub(crate) fn transcribe_timed_in(
+        &mut self,
+        samples: &[f32],
+        language: &str,
+    ) -> Result<Transcript> {
+        let saved = std::mem::replace(&mut self.selection.language, language.to_owned());
+        let result = self.transcribe_timed(samples);
+        self.selection.language = saved;
+        result
+    }
+
     /// Auto leaves the language to OpenRouter, so English and Chinese can share
     /// one clip. The person's preferred locales choose only the Chinese
     /// script afterwards; they never constrain what OpenRouter listens for.
@@ -734,8 +747,14 @@ mod tests {
     fn a_failed_request_says_what_openrouter_said() {
         let answer = r#"{"error":{"message":"Invalid API Key","type":"invalid_request_error"}}"#;
         assert_eq!(failure(401, answer), "OpenRouter rejected the API key");
-        assert_eq!(failure(429, answer), "OpenRouter is rate limiting this API key");
-        assert_eq!(failure(413, answer), "the clip is larger than OpenRouter accepts");
+        assert_eq!(
+            failure(429, answer),
+            "OpenRouter is rate limiting this API key"
+        );
+        assert_eq!(
+            failure(413, answer),
+            "the clip is larger than OpenRouter accepts"
+        );
         assert!(
             failure(400, answer).contains("Invalid API Key"),
             "a refused request carries OpenRouter's own reason"
@@ -769,6 +788,7 @@ mod tests {
                 end: 7.86,
                 text: "I would like to schedule a meeting tomorrow. 我们明天下午三点在台北开会,然后一起检查这份报告。".into(),
             }],
+            words: Vec::new(),
         };
         let mut transcript = answer.with_segments();
         transcript.words = transcript.segments.clone();

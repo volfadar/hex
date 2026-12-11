@@ -176,15 +176,9 @@ impl ModelDefinition {
 
     pub fn runtime_language<'a>(&self, language: &'a str) -> &'a str {
         match self.id {
-            TranscriptionModelId::WhisperLargeV3Turbo if language == "fil" =>
-            {
-                "tl"
-            }
+            TranscriptionModelId::WhisperLargeV3Turbo if language == "fil" => "tl",
             // Whisper knows Bokmål only as Norwegian.
-            TranscriptionModelId::WhisperLargeV3Turbo if language == "nb" =>
-            {
-                "no"
-            }
+            TranscriptionModelId::WhisperLargeV3Turbo if language == "nb" => "no",
             // Its prompt and advertised languages are locales: `de-DE`.
             TranscriptionModelId::Nemotron35Asr => NEMOTRON_3_5_LOCALES
                 .iter()
@@ -294,7 +288,9 @@ impl ModelDefinition {
                 crate::dictation::vocabulary::terms_read(entries, artifact.architecture)
             }
             // The cloud prompt holds as many terms as a local Whisper's.
-            ModelRuntime::OpenRouter => crate::dictation::vocabulary::terms_read(entries, "whisper"),
+            ModelRuntime::OpenRouter => {
+                crate::dictation::vocabulary::terms_read(entries, "whisper")
+            }
             _ => 0,
         }
     }

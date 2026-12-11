@@ -131,5 +131,6 @@ pub(super) fn row_key(lab: super::Lab) -> &'static str {
         Feature::HorizonTyping => "lab-horizon-typing",
         Feature::VocabularySpellings => "lab-vocabulary-spellings",
         Feature::SoundAlikeVocabulary => "lab-sound-alike-vocabulary",
+        Feature::OpenRouterCloudTranscription => "lab-openrouter-cloud-transcription",
     }
 }
