@@ -1,0 +1,58 @@
+Hex - fork OpenRouter (Windows x64)
+====================================
+
+Ini Hex (aplikasi dikte suara open source, lisensi MIT, dari anomalyco/hex)
+yang udah dimodif biar ngetiknya pakai Qwen3-ASR 1.7B lewat OpenRouter.
+Jadi modelnya jalan di cloud, bukan di laptop kamu. Aman buat laptop yang
+RAM-nya mepet.
+
+Fork ini bukan rilisan resmi Hex/Anomaly. Kode sumbernya:
+https://github.com/volfadar/hex/tree/openrouter-stt
+
+
+Yang perlu disiapin
+-------------------
+- Windows 10/11 64-bit, CPU yang support AVX2 (hampir semua laptop sejak 2015)
+- API key OpenRouter punya kamu sendiri: https://openrouter.ai/settings/keys
+  Akun OpenRouter-nya harus ada saldo. Biayanya kecil banget, sekitar
+  $0,03 per jam audio.
+
+
+Cara pasang
+-----------
+1. Kalau udah ada Hex resmi yang lagi jalan, gak apa-apa, nanti otomatis
+   ditutup. Fork ini pakai settings dan riwayat yang sama.
+2. Extract ZIP ini ke folder mana aja (jangan dijalanin dari dalam ZIP).
+3. Klik dua kali Pasang-Hex.cmd.
+   Kalau muncul "Windows protected your PC", klik "More info" > "Run anyway".
+   Ini muncul karena aplikasinya gak ditandatangani digital.
+4. Tempel API key OpenRouter kamu waktu diminta, terus Enter.
+   (Ketikannya emang gak kelihatan, itu normal.)
+5. Selesai. Hex kebuka dengan model Qwen3-ASR 1.7B (OpenRouter), bahasa Auto.
+
+Lain kali buka Hex dari Start Menu: "Hex (OpenRouter)".
+
+
+Penting
+-------
+- Bahasa biarin di Auto. Kalau diset ke Indonesia, kalimat bahasa Inggris
+  malah diterjemahin ke Indonesia. Auto aman buat yang ngomong campur.
+- Suara kamu dikirim ke OpenRouter buat ditranskrip. Jangan dipakai buat
+  hal yang gak boleh keluar dari laptop.
+- Kalau internet mati atau OpenRouter error, Hex otomatis pakai model lokal
+  yang udah ke-install (kalau ada). Kalau gak ada model lokal, dikte gagal.
+- API key disimpan di %APPDATA%\hex\openrouter.key. Jangan dibagi ke orang.
+- Update otomatis dimatikan di fork ini, biar gak ketimpa versi resmi.
+
+
+Ganti API key
+-------------
+Jalanin lagi Pasang-Hex.cmd, jawab "n" waktu ditanya pakai key lama.
+
+
+Hapus
+-----
+1. Tutup Hex (klik kanan ikon di tray > Quit).
+2. Hapus folder %LOCALAPPDATA%\Programs\Hex OpenRouter
+3. Hapus shortcut "Hex (OpenRouter)" di Start Menu.
+4. Kalau mau sekalian hapus key: hapus %APPDATA%\hex\openrouter.key
