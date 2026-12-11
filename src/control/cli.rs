@@ -721,7 +721,7 @@ fn offline_model(command: ModelCommand) -> u8 {
             let status = readiness(&model, &selection.language);
             // A cloud model has no file here: it comes from its provider.
             let path = if model.runtime.is_cloud() {
-                "groq".to_owned()
+                "openrouter".to_owned()
             } else {
                 model_path(&model)?.display().to_string()
             };

@@ -468,7 +468,7 @@ pub fn imported() -> Vec<Imported> {
             definition: ModelRef::Custom(Arc::clone(&entry.definition)),
             architecture: match &entry.definition.runtime {
                 ModelRuntime::Gguf(artifact) => artifact.architecture,
-                ModelRuntime::AppleSpeech | ModelRuntime::Groq => "",
+                ModelRuntime::AppleSpeech | ModelRuntime::OpenRouter => "",
             },
             sha256: entry.manifest.sha256.clone(),
             source: entry.manifest.source.clone(),
@@ -521,10 +521,10 @@ fn fallback_reason_where(
         TranscriptionModelId::ParakeetUltra => {
             (!crate::labs::parakeet_ultra()).then_some(FallbackReason::LabsOff)
         }
-        TranscriptionModelId::GroqWhisperLargeV3Turbo => {
-            if !crate::labs::groq_cloud_transcription() {
+        TranscriptionModelId::OpenRouterQwen3Asr17B => {
+            if !crate::labs::openrouter_cloud_transcription() {
                 Some(FallbackReason::LabsOff)
-            } else if !crate::transcription::groq::has_api_key() {
+            } else if !crate::transcription::openrouter::has_api_key() {
                 // A cloud model's whole install is its API key.
                 Some(FallbackReason::Missing)
             } else {

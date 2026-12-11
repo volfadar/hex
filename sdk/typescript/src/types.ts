@@ -20,7 +20,7 @@ export const MODEL_IDS = [
   "kb_whisper_medium",
   "granite_speech_5",
   "apple_speech",
-  "groq_whisper_large_v3_turbo",
+  "openrouter_qwen3_asr_1_7b",
 ] as const
 
 /** A model imported from a file, or found on this computer and used where it is. */
@@ -63,7 +63,7 @@ export interface ModelInfo {
   /**
    * Where the file is or comes from: `download`, `hex`, `imported`,
    * `found: owner/name@abcdef1` (another app's Hugging Face download, used
-   * where it is), or `groq` (a cloud model, which has no file here).
+   * where it is), or `openrouter` (a cloud model, which has no file here).
    * `null` from hosts older than this field.
    */
   readonly source: string | null

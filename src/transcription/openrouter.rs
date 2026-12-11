@@ -1,16 +1,19 @@
-//! Groq's hosted Whisper: one whole-clip request to Groq's
-//! OpenAI-compatible transcription endpoint.
+//! OpenRouter's hosted speech models: one whole-clip request to OpenRouter's
+//! OpenAI-compatible transcription endpoint (`/api/v1/audio/transcriptions`).
+//!
+//! Ported from goldnessliang/hex's Groq client (feature/groq-whisper-stt),
+//! with OpenRouter's endpoint, Qwen3-ASR 1.7B as the model, and word times.
 //!
 //! The clip is streamed as a 16 kHz mono WAV file, so the audio is never
 //! copied into a second buffer and never touches this computer's disk. The
-//! request carries the vocabulary as Whisper's context prompt and the
-//! language the model was picked for, so a Groq transcription reads the same
-//! terms a local Whisper does.
+//! request carries the vocabulary as the model's context prompt and the
+//! language the model was picked for. Leave the language on Auto for mixed
+//! speech: Qwen3-ASR given a language hint translates into it.
 //!
-//! The API key comes from `$GROQ_API_KEY`, or from an owner-only credential
-//! file in Hex's support folder. It is never written to `settings.json`,
-//! never logged, and never leaves the machine except in the request's
-//! `Authorization` header.
+//! The API key comes from `$OPENROUTER_API_KEY`, or from an owner-only
+//! credential file in Hex's support folder. It is never written to
+//! `settings.json`, never logged, and never leaves the machine except in the
+//! request's `Authorization` header.
 
 use std::io::{self, Read};
 use std::path::PathBuf;
@@ -23,21 +26,23 @@ use serde::Deserialize;
 use crate::transcription::models::{AUTO_LANGUAGE, TranscriptionSelection};
 use crate::transcription::transcript::{TimestampLevel, Transcript, TranscriptSegment};
 
-/// Groq's hosted Whisper model.
-pub(crate) const MODEL: &str = "whisper-large-v3-turbo";
+/// The OpenRouter model every request names.
+pub(crate) const MODEL: &str = "qwen/qwen3-asr-1.7b";
 
-/// Groq's OpenAI-compatible transcription endpoint.
-const ENDPOINT: &str = "https://api.groq.com/openai/v1/audio/transcriptions";
+/// OpenRouter's OpenAI-compatible transcription endpoint.
+const ENDPOINT: &str = "https://openrouter.ai/api/v1/audio/transcriptions";
+
+/// How OpenRouter's dashboard names the app sending the requests.
+const APP_TITLE: &str = "Hex (OpenRouter fork)";
 
 /// The environment variable holding the API key.
-const KEY_ENV: &str = "GROQ_API_KEY";
+const KEY_ENV: &str = "OPENROUTER_API_KEY";
 
-/// How many characters of vocabulary the context prompt carries, as a local
-/// Whisper does: its prompt slot holds 223 tokens, and Groq counts the same
-/// way.
+/// How many characters of vocabulary the context prompt carries, the same
+/// budget a local Whisper's prompt slot holds.
 const PROMPT_CHARS: usize = 500;
 
-/// How long one request may take: the upload, Groq's transcription, and the
+/// How long one request may take: the upload, OpenRouter's transcription, and the
 /// answer.
 const TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -47,13 +52,13 @@ const MAX_ANSWER_BYTES: u64 = 4 * 1024 * 1024;
 /// The bytes one read of the WAV stream carries.
 const CHUNK: usize = 8 * 1024;
 
-/// Where Hex reads a Groq API key from when the environment has none: an
+/// Where Hex reads an OpenRouter API key from when the environment has none: an
 /// owner-only file in its support folder.
 pub(crate) fn credential_path() -> Result<PathBuf> {
-    Ok(crate::app_paths::support_dir()?.join("groq.key"))
+    Ok(crate::app_paths::support_dir()?.join("openrouter.key"))
 }
 
-/// The API key, from `$GROQ_API_KEY` or the owner-only credential file.
+/// The API key, from `$OPENROUTER_API_KEY` or the owner-only credential file.
 /// `None` when neither holds one.
 pub(crate) fn api_key() -> Option<String> {
     if let Some(key) = std::env::var(KEY_ENV)
@@ -75,7 +80,7 @@ fn read_credential_file() -> Option<String> {
     (!key.is_empty()).then(|| key.to_owned())
 }
 
-/// Whether a Groq API key is available now, so the cloud model can run.
+/// Whether an OpenRouter API key is available now, so the cloud model can run.
 pub(crate) fn has_api_key() -> bool {
     api_key().is_some()
 }
@@ -85,7 +90,7 @@ pub(crate) fn missing_key() -> String {
     let path = credential_path()
         .map(|path| path.display().to_string())
         .unwrap_or_else(|_| "Hex's support folder".to_owned());
-    format!("Groq needs an API key: set {KEY_ENV}, or save the key in {path}")
+    format!("OpenRouter needs an API key: set {KEY_ENV}, or save the key in {path}")
 }
 
 /// The API key, or why there is none: a cloud model's whole install.
@@ -93,13 +98,13 @@ pub(crate) fn require_api_key() -> Result<()> {
     api_key().map(|_| ()).ok_or_else(|| eyre!(missing_key()))
 }
 
-/// Groq's hosted Whisper, loaded for one selection.
-pub(crate) struct GroqTranscriber {
+/// OpenRouter's hosted Qwen3-ASR, loaded for one selection.
+pub(crate) struct OpenRouterTranscriber {
     selection: TranscriptionSelection,
     key: String,
 }
 
-impl GroqTranscriber {
+impl OpenRouterTranscriber {
     /// Loads the model for `selection`: it has no weights, so this only
     /// reads the API key.
     pub(crate) fn load(selection: &TranscriptionSelection) -> Result<Self> {
@@ -120,13 +125,13 @@ impl GroqTranscriber {
         &self.selection
     }
 
-    /// The finest timings this model gives: Groq's segments, never words it
-    /// did not hear.
+    /// The finest timings this model gives: Qwen3-ASR on OpenRouter answers
+    /// with each word's own start and end.
     pub(crate) fn timestamps(&self) -> TimestampLevel {
-        TimestampLevel::Segment
+        TimestampLevel::Word
     }
 
-    /// The clip's text, as Groq hears it.
+    /// The clip's text, as OpenRouter hears it.
     pub(crate) fn transcribe(&mut self, samples: &[f32]) -> Result<String> {
         let answer = self.send(samples, Format::Text)?;
         Ok(finish_text(
@@ -135,7 +140,7 @@ impl GroqTranscriber {
         ))
     }
 
-    /// The clip's text with Groq's own segment times.
+    /// The clip's text with OpenRouter's own segment and word times.
     pub(crate) fn transcribe_timed(&mut self, samples: &[f32]) -> Result<Transcript> {
         let transcript = self.send(samples, Format::Verbose)?.with_segments();
         Ok(finish_transcript(
@@ -144,16 +149,16 @@ impl GroqTranscriber {
         ))
     }
 
-    /// Auto leaves the language to Groq, so English and Chinese can share
+    /// Auto leaves the language to OpenRouter, so English and Chinese can share
     /// one clip. The person's preferred locales choose only the Chinese
-    /// script afterwards; they never constrain what Groq listens for.
+    /// script afterwards; they never constrain what OpenRouter listens for.
     fn prefers_traditional_chinese(&self) -> bool {
         matches!(self.selection.language.as_str(), AUTO_LANGUAGE | "zh")
             && crate::desktop::i18n::prefers_traditional_chinese()
     }
 
     /// The request: one whole clip, as a streamed WAV file in a multipart
-    /// body, with the fields Groq reads beside it.
+    /// body, with the fields OpenRouter reads beside it.
     fn send(&self, samples: &[f32], format: Format) -> Result<Answer> {
         if samples.is_empty() {
             bail!("there is no audio to transcribe");
@@ -168,13 +173,14 @@ impl GroqTranscriber {
             config
                 .https_only(true)
                 // The answer's own status decides what happened, so a
-                // rejected request can say what Groq said.
+                // rejected request can say what OpenRouter said.
                 .http_status_as_error(false)
                 .timeout_global(Some(TIMEOUT))
         });
         let response = agent
             .post(ENDPOINT)
             .header("Authorization", format!("Bearer {}", self.key))
+            .header("X-Title", APP_TITLE)
             .header("Content-Type", body.content_type())
             .send(ureq::SendBody::from_reader(&mut body))
             .map_err(|error| eyre!(crate::net::unreachable(ENDPOINT, &error)))?;
@@ -185,15 +191,15 @@ impl GroqTranscriber {
             .with_config()
             .limit(MAX_ANSWER_BYTES)
             .read_to_string()
-            .wrap_err("Groq's answer could not be read")?;
+            .wrap_err("OpenRouter's answer could not be read")?;
         if !(200..300).contains(&status) {
             bail!("{}", failure(status, &answer));
         }
-        serde_json::from_str(&answer).wrap_err("Groq's answer could not be read")
+        serde_json::from_str(&answer).wrap_err("OpenRouter's answer could not be read")
     }
 
-    /// The language to ask Groq for, as the model's own hint: `None` under
-    /// Auto, where Groq hears the language itself.
+    /// The language to ask OpenRouter for, as the model's own hint: `None` under
+    /// Auto, where OpenRouter hears the language itself.
     fn language(&self) -> Option<&str> {
         let definition = crate::transcription::models::definition(self.selection.model);
         definition.runtime_language_hint(&self.selection.language)
@@ -226,12 +232,12 @@ fn canceled() -> bool {
     crate::transcription::gguf_session::job_cancel().is_some_and(|cancel| cancel.is_cancelled())
 }
 
-/// What the request asks Groq for.
+/// What the request asks OpenRouter for.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Format {
     /// The text alone, the fastest answer.
     Text,
-    /// The text with Groq's segment times.
+    /// The text with OpenRouter's segment times.
     Verbose,
 }
 
@@ -245,17 +251,20 @@ impl Format {
     }
 }
 
-/// Groq's answer, as the fields Hex reads.
+/// OpenRouter's answer, as the fields Hex reads.
 #[derive(Debug, Deserialize)]
 struct Answer {
     #[serde(default)]
     text: String,
     #[serde(default)]
     segments: Vec<Segment>,
+    #[serde(default)]
+    words: Vec<Word>,
 }
 
 impl Answer {
-    /// The text with Groq's own segment times, trimmed as Hex's segments are.
+    /// The text with OpenRouter's own segment and word times, trimmed as
+    /// Hex's segments are.
     fn with_segments(self) -> Transcript {
         Transcript {
             text: self.text.trim().to_owned(),
@@ -271,17 +280,28 @@ impl Answer {
                     })
                 })
                 .collect(),
-            words: Vec::new(),
+            words: self
+                .words
+                .into_iter()
+                .filter_map(|word| {
+                    let text = word.word.trim().to_owned();
+                    (!text.is_empty()).then_some(TranscriptSegment {
+                        start_ms: milliseconds(word.start),
+                        end_ms: milliseconds(word.end),
+                        text,
+                    })
+                })
+                .collect(),
         }
     }
 }
 
-/// Groq's seconds as Hex's milliseconds.
+/// OpenRouter's seconds as Hex's milliseconds.
 fn milliseconds(seconds: f64) -> i64 {
     (seconds * 1000.0).round() as i64
 }
 
-/// One of Groq's segments.
+/// One of OpenRouter's segments.
 #[derive(Debug, Deserialize)]
 struct Segment {
     /// The segment's start, in seconds.
@@ -289,6 +309,16 @@ struct Segment {
     /// The segment's end, in seconds.
     end: f64,
     text: String,
+}
+
+/// One of OpenRouter's words.
+#[derive(Debug, Deserialize)]
+struct Word {
+    word: String,
+    /// The word's start, in seconds.
+    start: f64,
+    /// The word's end, in seconds.
+    end: f64,
 }
 
 /// Why a request failed, in a person's words.
@@ -299,16 +329,17 @@ fn failure(status: u16, answer: &str) -> String {
         .filter(|message| !message.is_empty());
     match status {
         400 => format!(
-            "Groq refused the request{}",
+            "OpenRouter refused the request{}",
             message
                 .map(|message| format!(": {message}"))
                 .unwrap_or_default()
         ),
-        401 | 403 => "Groq rejected the API key".to_owned(),
-        413 => "the clip is larger than Groq accepts".to_owned(),
-        429 => "Groq is rate limiting this API key".to_owned(),
+        401 | 403 => "OpenRouter rejected the API key".to_owned(),
+        402 => "the OpenRouter account has no credits left".to_owned(),
+        413 => "the clip is larger than OpenRouter accepts".to_owned(),
+        429 => "OpenRouter is rate limiting this API key".to_owned(),
         _ => format!(
-            "Groq's service answered HTTP {status}{}",
+            "OpenRouter's service answered HTTP {status}{}",
             message
                 .map(|message| format!(": {message}"))
                 .unwrap_or_default()
@@ -316,7 +347,7 @@ fn failure(status: u16, answer: &str) -> String {
     }
 }
 
-/// Groq's error body.
+/// OpenRouter's error body.
 #[derive(Debug, Deserialize)]
 struct Failure {
     error: FailureBody,
@@ -329,7 +360,7 @@ struct FailureBody {
     message: Option<String>,
 }
 
-/// The multipart body Groq reads: the fields, then the WAV file, then the
+/// The multipart body OpenRouter reads: the fields, then the WAV file, then the
 /// closing boundary. The WAV is written as the body is read, so the clip is
 /// never held twice.
 struct Multipart<'a> {
@@ -349,7 +380,7 @@ enum Stage {
 }
 
 impl<'a> Multipart<'a> {
-    /// The body for one request: the fields Groq reads, then the clip.
+    /// The body for one request: the fields OpenRouter reads, then the clip.
     fn new(
         format: Format,
         language: Option<&str>,
@@ -366,12 +397,14 @@ impl<'a> Multipart<'a> {
             format.response_format(),
         );
         if format == Format::Verbose {
-            field(
-                &mut preamble,
-                &boundary,
-                "timestamp_granularities[]",
-                "segment",
-            );
+            for granularity in ["word", "segment"] {
+                field(
+                    &mut preamble,
+                    &boundary,
+                    "timestamp_granularities[]",
+                    granularity,
+                );
+            }
         }
         if let Some(language) = language {
             field(&mut preamble, &boundary, "language", language);
@@ -386,7 +419,7 @@ impl<'a> Multipart<'a> {
             .as_bytes(),
         );
         // A multipart boundary begins after CRLF. Without it the closing
-        // marker touches the PCM bytes and Groq rejects timed requests with
+        // marker touches the PCM bytes and OpenRouter rejects timed requests with
         // `unexpected EOF` instead of reading the clip.
         let epilogue = format!("\r\n--{boundary}--\r\n").into_bytes();
         Ok(Self {
@@ -418,7 +451,7 @@ fn field(body: &mut Vec<u8>, boundary: &str, name: &str, value: &str) {
 fn boundary() -> String {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let count = COUNTER.fetch_add(1, Ordering::Relaxed);
-    format!("----hexgroq{:x}{:x}", std::process::id(), count)
+    format!("----hexopenrouter{:x}{:x}", std::process::id(), count)
 }
 
 impl Read for Multipart<'_> {
@@ -590,7 +623,7 @@ mod tests {
     }
 
     /// The closing boundary is a new MIME delimiter, not bytes appended to
-    /// the audio. Groq's timed-transcription parser rejects the request when
+    /// the audio. OpenRouter's timed-transcription parser rejects the request when
     /// this CRLF is missing.
     #[test]
     fn the_closing_boundary_is_separate_from_the_audio() {
@@ -698,20 +731,20 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_request_says_what_groq_said() {
+    fn a_failed_request_says_what_openrouter_said() {
         let answer = r#"{"error":{"message":"Invalid API Key","type":"invalid_request_error"}}"#;
-        assert_eq!(failure(401, answer), "Groq rejected the API key");
-        assert_eq!(failure(429, answer), "Groq is rate limiting this API key");
-        assert_eq!(failure(413, answer), "the clip is larger than Groq accepts");
+        assert_eq!(failure(401, answer), "OpenRouter rejected the API key");
+        assert_eq!(failure(429, answer), "OpenRouter is rate limiting this API key");
+        assert_eq!(failure(413, answer), "the clip is larger than OpenRouter accepts");
         assert!(
             failure(400, answer).contains("Invalid API Key"),
-            "a refused request carries Groq's own reason"
+            "a refused request carries OpenRouter's own reason"
         );
         assert!(failure(500, answer).contains("HTTP 500"));
     }
 
     #[test]
-    fn the_answer_carries_groqs_own_segment_times() {
+    fn the_answer_carries_openrouters_own_segment_times() {
         let answer: Answer = serde_json::from_str(
             r#"{"text":" Hello world.","segments":[{"start":0.0,"end":1.5,"text":" Hello world."},{"start":1.5,"end":2.0,"text":" "}]}"#,
         )
@@ -725,7 +758,7 @@ mod tests {
         assert_eq!(transcript.segments[0].text, "Hello world.");
     }
 
-    /// Bilingual detection stays with Groq; afterwards a Traditional
+    /// Bilingual detection stays with OpenRouter; afterwards a Traditional
     /// Chinese preference changes the Chinese script, never the English.
     #[test]
     fn a_traditional_preference_keeps_english_and_traditionalizes_chinese() {

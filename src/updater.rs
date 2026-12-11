@@ -49,6 +49,9 @@ pub(crate) use presentation::{UpdateOffer, offer, offer_hold};
 const APP: &str = "hex";
 const ARTIFACT: &str = "desktop";
 const ORIGIN: &str = "https://anoma.ly/release";
+/// This is the OpenRouter fork (volfadar/hex): it never checks Anomaly's
+/// release service, whose builds would replace it with upstream Hex.
+const FORK_BUILD: bool = true;
 const STARTUP_DELAY: Duration = Duration::from_secs(10);
 const CHECK_INTERVAL: Duration = Duration::from_secs(60 * 60);
 /// Dev builds land on every push to dev, so the Dev channel checks often.
@@ -517,7 +520,11 @@ pub struct Updater {
 impl Updater {
     pub fn start() -> Self {
         let method = platform::method();
-        let disabled = if option_env!("HEX_TEST_BUILD") == Some("1") || updates_off_by_env() {
+        let disabled = if FORK_BUILD {
+            // Anomaly's release service serves upstream Hex, which has no
+            // OpenRouter model: taking it would undo this fork.
+            Some(DesktopUpdateStatus::SourceBuild)
+        } else if option_env!("HEX_TEST_BUILD") == Some("1") || updates_off_by_env() {
             Some(DesktopUpdateStatus::Unavailable)
         } else if crate::app_paths::is_local_build() {
             Some(DesktopUpdateStatus::SourceBuild)

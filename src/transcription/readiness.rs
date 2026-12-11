@@ -76,7 +76,7 @@ pub fn vocabulary_use_label(use_kind: VocabularyUse) -> &'static str {
 fn model_source_with(model: &ModelDefinition, installed: bool) -> String {
     if model.runtime.is_cloud() {
         // A cloud model has no file: it comes from its provider.
-        return "groq".into();
+        return "openrouter".into();
     }
     let here = model_path(model)
         .ok()
@@ -229,10 +229,10 @@ mod tests {
 
     #[test]
     fn a_cloud_model_comes_from_its_provider_and_has_no_file() {
-        let groq =
-            crate::transcription::models::definition(TranscriptionModelId::GroqWhisperLargeV3Turbo);
-        assert_eq!(model_source_with(&groq, true), "groq");
-        assert_eq!(model_source_with(&groq, false), "groq");
+        let openrouter =
+            crate::transcription::models::definition(TranscriptionModelId::OpenRouterQwen3Asr17B);
+        assert_eq!(model_source_with(&openrouter, true), "openrouter");
+        assert_eq!(model_source_with(&openrouter, false), "openrouter");
         // A local model still names where its file is.
         let local =
             crate::transcription::models::definition(TranscriptionModelId::WhisperLargeV3Turbo);

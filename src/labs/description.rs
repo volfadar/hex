@@ -363,8 +363,8 @@ impl Feature {
             Self::SpeakerDiarization => {
                 "Tell remote speakers apart by voice in any recorded call or imported audio as Speaker 1, Speaker 2, and so on, using local voice clustering on this device. Voices are matched strictly in memory within one meeting and discarded when done; no voiceprints are saved or reused. Named call-app speakers still take priority when available. Off, unattributed remote turns stay Them"
             }
-            Self::GroqCloudTranscription => {
-                "Offer Groq's hosted Whisper large-v3-turbo model in the speech model list; dictation audio leaves this computer"
+            Self::OpenRouterCloudTranscription => {
+                "Offer Qwen3-ASR 1.7B, hosted on OpenRouter, in the speech model list; dictation audio leaves this computer"
             }
         }
     }

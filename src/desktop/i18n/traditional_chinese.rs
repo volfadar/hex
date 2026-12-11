@@ -26,7 +26,7 @@ fn convert(simplified: &str) -> String {
 }
 
 /// Speech in Traditional characters and Taiwan wording. Unlike interface
-/// copy, it keeps English quotation marks exactly as Groq heard them.
+/// copy, it keeps English quotation marks exactly as OpenRouter heard them.
 pub(super) fn convert_speech(simplified: &str) -> String {
     convert_with(simplified, false)
 }

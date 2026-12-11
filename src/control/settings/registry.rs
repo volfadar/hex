@@ -662,9 +662,9 @@ pub(super) const KEYS: &[Key] = &[
         "Labs: Parakeet Ultra, Moondream's post-trained Parakeet v3, in the Local transcription picker; stays on while it is the dictation model",
     ),
     key(
-        "labs.groq_cloud_transcription",
+        "labs.openrouter_cloud_transcription",
         Kind::Bool,
-        "Labs: Groq's hosted Whisper large-v3-turbo in the Local transcription picker; dictation audio leaves this computer and needs a Groq API key",
+        "Labs: OpenRouter's hosted Qwen3-ASR 1.7B in the Local transcription picker; dictation audio leaves this computer and needs an OpenRouter API key",
     ),
     key(
         "labs.standalone_special_keys",

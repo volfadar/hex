@@ -202,7 +202,7 @@ fn model_row(ui: &Ui, p: Paint, entry: &Entry) -> El {
     // A catalog model behind its own Labs toggle says so.
     if matches!(
         def.id,
-        TranscriptionModelId::ParakeetUltra | TranscriptionModelId::GroqWhisperLargeV3Turbo
+        TranscriptionModelId::ParakeetUltra | TranscriptionModelId::OpenRouterQwen3Asr17B
     ) {
         title = title.child(Badge::new(tr("Labs")).build(p.k));
     }

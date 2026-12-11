@@ -1026,7 +1026,7 @@ impl LocalTranscriber {
 
 /// The local API's own model, loaded for the selection a host asks for
 /// when the dictation engine holds another one: a local GGUF model, or
-/// Groq's hosted Whisper.
+/// OpenRouter's hosted Qwen3-ASR.
 #[derive(Default)]
 pub(crate) struct WarmLocal {
     active: Option<Transcriber>,

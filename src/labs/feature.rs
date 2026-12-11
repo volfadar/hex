@@ -278,7 +278,7 @@ define_features! {
     HistoryActions => labs(history_actions), "history-actions", History, Everyone, EVERY, 20261210;
     SpeakerDiarization => labs(speaker_diarization), "speaker-diarization", Meetings, Everyone, EVERY, 20261210;
     CompositorShortcuts => labs(compositor_shortcuts), "compositor-shortcuts", Shortcuts, Everyone, LINUX, 20261210;
-    GroqCloudTranscription => labs(groq_cloud_transcription), "groq-cloud-transcription", Models, Everyone, EVERY, 20261211;
+    OpenRouterCloudTranscription => labs(openrouter_cloud_transcription), "openrouter-cloud-transcription", Models, Everyone, EVERY, 20261211;
 }
 
 impl Feature {
@@ -364,12 +364,12 @@ impl Feature {
                     "Parakeet Ultra is the dictation model; choose another model before turning it off",
                 )
             }
-            Self::GroqCloudTranscription
+            Self::OpenRouterCloudTranscription
                 if model
-                    == crate::transcription::models::TranscriptionModelId::GroqWhisperLargeV3Turbo =>
+                    == crate::transcription::models::TranscriptionModelId::OpenRouterQwen3Asr17B =>
             {
                 Some(
-                    "Groq cloud transcription is the dictation model; choose another model before turning it off",
+                    "OpenRouter cloud transcription is the dictation model; choose another model before turning it off",
                 )
             }
             _ => None,

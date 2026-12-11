@@ -455,9 +455,9 @@ fn use_model(
             return Err(ControlError::new(
                 "not-installed",
                 format!(
-                    "{} isn't installed; it needs a Groq API key: {}",
+                    "{} isn't installed; it needs an OpenRouter API key: {}",
                     definition.name,
-                    crate::transcription::groq::missing_key()
+                    crate::transcription::openrouter::missing_key()
                 ),
             ));
         }

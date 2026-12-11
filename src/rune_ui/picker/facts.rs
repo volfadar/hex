@@ -197,7 +197,7 @@ pub(super) fn reads_vocabulary(ui: &Ui, def: &ModelDefinition) -> bool {
 pub(super) fn size_text(def: &ModelDefinition) -> String {
     match def.runtime {
         ModelRuntime::AppleSpeech => tr("Managed by macOS").into(),
-        ModelRuntime::Groq => tr("Cloud").into(),
+        ModelRuntime::OpenRouter => tr("Cloud").into(),
         ModelRuntime::Gguf(_) => def.size_label(),
     }
 }
@@ -235,7 +235,7 @@ pub(super) fn blurb(def: &ModelDefinition) -> &'static str {
         M::KbWhisperMedium => tr("Whisper, tuned for Swedish by its National Library"),
         M::GraniteSpeech5 => tr("IBM's model for seven languages, with punctuation"),
         M::AppleSpeech => tr("Apple's speech recognition, kept up to date by macOS"),
-        M::GroqWhisperLargeV3Turbo => tr("Groq's hosted Whisper. Your audio leaves this computer"),
+        M::OpenRouterQwen3Asr17B => tr("OpenRouter's hosted Qwen3-ASR. Your audio leaves this computer"),
         M::Custom(_) => "",
     }
 }

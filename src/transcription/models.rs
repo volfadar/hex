@@ -51,7 +51,7 @@ pub enum TranscriptionModelId {
     KbWhisperMedium,
     GraniteSpeech5,
     AppleSpeech,
-    GroqWhisperLargeV3Turbo,
+    OpenRouterQwen3Asr17B,
     Custom(CustomModelId),
 }
 
@@ -93,7 +93,7 @@ impl TranscriptionModelId {
             Self::KbWhisperMedium => "kb_whisper_medium",
             Self::GraniteSpeech5 => "granite_speech_5",
             Self::AppleSpeech => "apple_speech",
-            Self::GroqWhisperLargeV3Turbo => "groq_whisper_large_v3_turbo",
+            Self::OpenRouterQwen3Asr17B => "openrouter_qwen3_asr_1_7b",
             Self::Custom(id) => id.as_str(),
         }
     }
@@ -103,13 +103,13 @@ impl TranscriptionModelId {
     }
 
     /// A model behind its own Labs toggle: an import, Parakeet Ultra, or
-    /// Groq's hosted Whisper. A saved choice of one stays saved while it
+    /// OpenRouter's hosted Qwen3-ASR. A saved choice of one stays saved while it
     /// can't run, and the listener runs a fallback
     /// (`custom_models::runnable`).
     pub const fn is_labs_gated(self) -> bool {
         matches!(
             self,
-            Self::Custom(_) | Self::ParakeetUltra | Self::GroqWhisperLargeV3Turbo
+            Self::Custom(_) | Self::ParakeetUltra | Self::OpenRouterQwen3Asr17B
         )
     }
 }
@@ -141,7 +141,7 @@ impl FromStr for TranscriptionModelId {
             "kb_whisper_medium" => Ok(Self::KbWhisperMedium),
             "granite_speech_5" => Ok(Self::GraniteSpeech5),
             "apple_speech" => Ok(Self::AppleSpeech),
-            "groq_whisper_large_v3_turbo" => Ok(Self::GroqWhisperLargeV3Turbo),
+            "openrouter_qwen3_asr_1_7b" => Ok(Self::OpenRouterQwen3Asr17B),
             _ => CustomModelId::parse(value)
                 .map(Self::Custom)
                 .ok_or_else(|| eyre!("unknown transcription model: {value}")),
@@ -512,7 +512,7 @@ pub fn is_installed(model: &ModelDefinition, language: &str) -> bool {
             .unwrap_or(false),
         // A cloud model is installed when its API key is here: it has no
         // weights of its own to download.
-        ModelRuntime::Groq => super::groq::has_api_key(),
+        ModelRuntime::OpenRouter => super::openrouter::has_api_key(),
         #[cfg(target_os = "macos")]
         ModelRuntime::AppleSpeech => crate::apple_speech::AppleSpeech::is_ready(language),
         #[cfg(not(target_os = "macos"))]
@@ -526,7 +526,7 @@ pub fn is_verified(model: &ModelDefinition) -> bool {
     }
     // A cloud model has no file to check: its API key is the whole install.
     if model.runtime.is_cloud() {
-        return super::groq::has_api_key();
+        return super::openrouter::has_api_key();
     }
     let Ok(path) = model_path(model) else {
         return false;
@@ -541,7 +541,7 @@ pub fn is_verified(model: &ModelDefinition) -> bool {
 /// verify and nothing to download.
 pub fn verify_cloud_installed(model: &ModelDefinition) -> Result<()> {
     if model.runtime.is_cloud() {
-        super::groq::require_api_key()?;
+        super::openrouter::require_api_key()?;
     }
     Ok(())
 }
@@ -1190,35 +1190,35 @@ mod tests {
     }
 
     #[test]
-    fn groqs_hosted_whisper_is_offered_only_with_its_lab_and_needs_no_file() {
-        let groq = definition(TranscriptionModelId::GroqWhisperLargeV3Turbo);
-        assert_eq!(groq.available(), crate::labs::groq_cloud_transcription());
-        assert!(groq.runtime.is_cloud());
-        assert!(!groq.streams);
-        assert_eq!(groq.download_bytes(), None);
-        assert_eq!(groq.size_label(), "Cloud");
-        assert!(groq.vocabulary_use() == VocabularyUse::Prompt);
+    fn openrouters_hosted_model_is_offered_only_with_its_lab_and_needs_no_file() {
+        let openrouter = definition(TranscriptionModelId::OpenRouterQwen3Asr17B);
+        assert_eq!(openrouter.available(), crate::labs::openrouter_cloud_transcription());
+        assert!(openrouter.runtime.is_cloud());
+        assert!(!openrouter.streams);
+        assert_eq!(openrouter.download_bytes(), None);
+        assert_eq!(openrouter.size_label(), "Cloud");
+        assert!(openrouter.vocabulary_use() == VocabularyUse::Prompt);
         // A cloud model has no file to find, download, or delete.
-        assert!(model_path(&groq).is_err());
-        assert!(remove_installed(&groq).is_err());
+        assert!(model_path(&openrouter).is_err());
+        assert!(remove_installed(&openrouter).is_err());
         // Its readiness is its API key, nothing else.
-        let key = super::super::groq::has_api_key();
-        assert_eq!(is_installed(&groq, "en"), key);
-        assert_eq!(is_verified(&groq), key);
+        let key = super::super::openrouter::has_api_key();
+        assert_eq!(is_installed(&openrouter, "en"), key);
+        assert_eq!(is_verified(&openrouter), key);
         let saved = TranscriptionSelection {
-            model: TranscriptionModelId::GroqWhisperLargeV3Turbo,
+            model: TranscriptionModelId::OpenRouterQwen3Asr17B,
             language: "de".into(),
         };
         assert!(validate_saved(&saved).is_ok());
         let mut settings = crate::app_settings::AppSettings::default();
         assert!(
-            crate::labs::Feature::GroqCloudTranscription
+            crate::labs::Feature::OpenRouterCloudTranscription
                 .off_refusal(&settings)
                 .is_none()
         );
         settings.transcription = saved;
         assert!(
-            crate::labs::Feature::GroqCloudTranscription
+            crate::labs::Feature::OpenRouterCloudTranscription
                 .off_refusal(&settings)
                 .is_some()
         );
@@ -1459,7 +1459,7 @@ mod tests {
             .iter()
             .filter_map(|model| match &model.runtime {
                 ModelRuntime::Gguf(artifact) => Some(artifact.as_ref()),
-                ModelRuntime::AppleSpeech | ModelRuntime::Groq => None,
+                ModelRuntime::AppleSpeech | ModelRuntime::OpenRouter => None,
             })
             .chain([&SPEECH_DETECTOR_ARTIFACT]);
         for artifact in artifacts {
@@ -1526,7 +1526,7 @@ mod tests {
             .filter(|model| model.streams)
             .map(|model| match &model.runtime {
                 ModelRuntime::Gguf(artifact) => artifact.variant.to_string(),
-                ModelRuntime::AppleSpeech | ModelRuntime::Groq => {
+                ModelRuntime::AppleSpeech | ModelRuntime::OpenRouter => {
                     panic!("a streaming model has a GGUF artifact")
                 }
             })
@@ -2016,7 +2016,7 @@ mod tests {
                 IvritWhisperLargeV3Turbo,
                 NbWhisperMedium,
                 KbWhisperMedium,
-                GroqWhisperLargeV3Turbo
+                OpenRouterQwen3Asr17B
             ]
         );
         assert_eq!(

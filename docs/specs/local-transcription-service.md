@@ -279,7 +279,7 @@ export type ModelId =
   | "kb_whisper_medium"
   | "granite_speech_5"
   | "apple_speech"
-  | "groq_whisper_large_v3_turbo"
+  | "openrouter_qwen3_asr_1_7b"
   // An imported or found model, listed while it is ready.
   | `custom-${string}`;
 
@@ -293,7 +293,7 @@ export interface ModelInfo {
   languages: readonly string[];
   supportsLanguageDetection: boolean;
   // download | hex | imported | found: owner/name@abcdef1 (another app's
-  // Hugging Face download, used where it is) | groq (a cloud model, which has
+  // Hugging Face download, used where it is) | openrouter (a cloud model, which has
   // no file here). Older hosts omit it.
   source?: string;
 }

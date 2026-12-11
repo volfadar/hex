@@ -39,8 +39,8 @@ use slot::{HeldState, ModelSlot};
 use streaming::*;
 
 /// The model the engine owns: macOS keeps its warm, switchable transcriber
-/// (GGUF, Apple Speech, or Groq); Linux and Windows hold one model, a local
-/// GGUF or Groq's hosted Whisper.
+/// (GGUF, Apple Speech, or OpenRouter); Linux and Windows hold one model, a local
+/// GGUF or OpenRouter's hosted Qwen3-ASR.
 #[cfg(target_os = "macos")]
 pub(crate) type Model = crate::transcription::WarmTranscriber;
 #[cfg(not(target_os = "macos"))]

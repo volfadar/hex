@@ -270,9 +270,9 @@ pub struct LabsSettings {
     /// dictation and the next long press finishes it; clicks still reach the
     /// app, and Escape cancels any hands-free dictation (macOS).
     pub middle_mouse_dictation: bool,
-    /// Groq's hosted Whisper joins the speech model list, and Hex sends the
-    /// clip to Groq instead of transcribing it on this computer.
-    pub groq_cloud_transcription: bool,
+    /// OpenRouter's hosted Qwen3-ASR joins the speech model list, and Hex sends the
+    /// clip to OpenRouter instead of transcribing it on this computer.
+    pub openrouter_cloud_transcription: bool,
     /// The main window is forced light or dark instead of following the OS
     /// (Labs › Appearance).
     pub appearance: bool,
@@ -705,7 +705,7 @@ impl Default for LabsSettings {
             caps_lock_dictation: false,
             caps_lock_light: CapsLockLight::Steady,
             middle_mouse_dictation: false,
-            groq_cloud_transcription: false,
+            openrouter_cloud_transcription: false,
             appearance: false,
             appearance_theme: AppearanceTheme::System,
             gnome_clipboard_restore: false,

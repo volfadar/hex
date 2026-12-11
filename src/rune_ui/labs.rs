@@ -1007,22 +1007,22 @@ fn rows(ui: &Ui) -> Vec<Row> {
             ..ultra
         }
     });
-    // Groq's hosted Whisper sends the clip to Groq, so the card says the audio
+    // OpenRouter's hosted Qwen3-ASR sends the clip to OpenRouter, so the card says the audio
     // leaves this computer, and the row stays on while it is the dictation
     // model.
-    let groq_locked = Feature::GroqCloudTranscription.managed().is_none()
-        && Feature::GroqCloudTranscription
+    let openrouter_locked = Feature::OpenRouterCloudTranscription.managed().is_none()
+        && Feature::OpenRouterCloudTranscription
             .off_refusal(&ui.settings)
             .is_some();
-    let groq = row(Feature::GroqCloudTranscription, None);
-    rows.push(if groq.locked || !groq_locked {
-        groq
+    let openrouter = row(Feature::OpenRouterCloudTranscription, None);
+    rows.push(if openrouter.locked || !openrouter_locked {
+        openrouter
     } else {
         Row {
             locked: true,
             about: tr("On while it is the dictation model. Choose another model to turn it off.")
                 .into(),
-            ..groq
+            ..openrouter
         }
     });
     if caps.share_shortcut {

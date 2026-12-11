@@ -1,16 +1,16 @@
 //! The speech model a Linux or Windows listener holds: a local GGUF model,
-//! or Groq's hosted Whisper, which transcribes the clip in the cloud.
+//! or OpenRouter's hosted Qwen3-ASR, which transcribes the clip in the cloud.
 //!
 //! Both kinds answer the same calls, so the dictation engine, the local
 //! API, and the meetings worker do not care which one is loaded. A cloud
 //! model has no weights, no live stream, and no device: it sends the clip
-//! to Groq and waits for the answer.
+//! to OpenRouter and waits for the answer.
 
 use std::sync::atomic::AtomicBool;
 
 use color_eyre::eyre::{Result, eyre};
 
-use crate::transcription::groq::GroqTranscriber;
+use crate::transcription::openrouter::OpenRouterTranscriber;
 use crate::transcription::local_transcriber::{LocalTranscriber, TimedSpan};
 use crate::transcription::models::{TranscriptionModelId, TranscriptionSelection};
 use crate::transcription::transcript::{TimestampLevel, Transcript};
@@ -21,15 +21,15 @@ pub(crate) enum Transcriber {
     /// make it much larger than a cloud model, and the enum travels by value
     /// between the engine, the listener, and the local API.
     Gguf(Box<LocalTranscriber>),
-    /// Groq's hosted Whisper.
-    Groq(GroqTranscriber),
+    /// OpenRouter's hosted Qwen3-ASR.
+    OpenRouter(OpenRouterTranscriber),
 }
 
 impl Transcriber {
     /// Loads and prewarms `selection` where Settings › Speech engine says.
     pub(crate) fn load(selection: &TranscriptionSelection) -> Result<Self> {
         if is_cloud(selection) {
-            return groq(selection).map(Self::Groq);
+            return openrouter(selection).map(Self::OpenRouter);
         }
         LocalTranscriber::load(selection).map(|model| Self::Gguf(Box::new(model)))
     }
@@ -40,7 +40,7 @@ impl Transcriber {
         canceled: &AtomicBool,
     ) -> Result<Self> {
         if is_cloud(selection) {
-            return groq(selection).map(Self::Groq);
+            return openrouter(selection).map(Self::OpenRouter);
         }
         LocalTranscriber::load_cancellable(selection, canceled)
             .map(|model| Self::Gguf(Box::new(model)))
@@ -60,7 +60,7 @@ impl Transcriber {
     pub(crate) fn matches_selection(&self, selection: &TranscriptionSelection) -> bool {
         match self {
             Self::Gguf(model) => model.matches_selection(selection),
-            Self::Groq(model) => model.matches_selection(selection),
+            Self::OpenRouter(model) => model.matches_selection(selection),
         }
     }
 
@@ -68,7 +68,7 @@ impl Transcriber {
     pub(crate) fn selection(&self) -> Option<&TranscriptionSelection> {
         match self {
             Self::Gguf(model) => model.gguf_selection(),
-            Self::Groq(model) => Some(model.selection()),
+            Self::OpenRouter(model) => Some(model.selection()),
         }
     }
 
@@ -76,7 +76,7 @@ impl Transcriber {
     pub(crate) fn gguf_selection(&self) -> Option<&TranscriptionSelection> {
         match self {
             Self::Gguf(model) => model.gguf_selection(),
-            Self::Groq(_) => None,
+            Self::OpenRouter(_) => None,
         }
     }
 
@@ -84,7 +84,7 @@ impl Transcriber {
     pub(crate) fn model_id(&self) -> TranscriptionModelId {
         match self {
             Self::Gguf(model) => model.model_id(),
-            Self::Groq(_) => TranscriptionModelId::GroqWhisperLargeV3Turbo,
+            Self::OpenRouter(_) => TranscriptionModelId::OpenRouterQwen3Asr17B,
         }
     }
 
@@ -93,7 +93,7 @@ impl Transcriber {
     pub(crate) fn prewarm(&mut self) -> Result<()> {
         match self {
             Self::Gguf(model) => model.prewarm(),
-            Self::Groq(_) => Ok(()),
+            Self::OpenRouter(_) => Ok(()),
         }
     }
 
@@ -105,7 +105,7 @@ impl Transcriber {
     pub(crate) fn transcribe(&mut self, samples: &[f32]) -> Result<String> {
         let (cloud, result) = match self {
             Self::Gguf(model) => (None, model.transcribe(samples)),
-            Self::Groq(model) => {
+            Self::OpenRouter(model) => {
                 let selection = model.selection().clone();
                 (Some(selection), model.transcribe(samples))
             }
@@ -121,7 +121,7 @@ impl Transcriber {
     pub(crate) fn transcribe_clip(&mut self, samples: Vec<f32>) -> Result<String> {
         let (cloud, result) = match self {
             Self::Gguf(model) => return model.transcribe_clip(samples),
-            Self::Groq(model) => {
+            Self::OpenRouter(model) => {
                 let selection = model.selection().clone();
                 (Some(selection), model.transcribe(&samples))
             }
@@ -136,7 +136,7 @@ impl Transcriber {
     pub(crate) fn transcribe_timed(&mut self, samples: Vec<f32>) -> Result<Transcript> {
         let (cloud, result) = match self {
             Self::Gguf(model) => return model.transcribe_timed(samples),
-            Self::Groq(model) => {
+            Self::OpenRouter(model) => {
                 let selection = model.selection().clone();
                 (Some(selection), model.transcribe_timed(&samples))
             }
@@ -151,7 +151,7 @@ impl Transcriber {
     pub(crate) fn transcribe_segments(&mut self, samples: Vec<f32>) -> Result<Transcript> {
         let (cloud, result) = match self {
             Self::Gguf(model) => return model.transcribe_segments(samples),
-            Self::Groq(model) => {
+            Self::OpenRouter(model) => {
                 let selection = model.selection().clone();
                 (Some(selection), model.transcribe_timed(&samples))
             }
@@ -167,7 +167,7 @@ impl Transcriber {
     pub(crate) fn transcribe_words(&mut self, samples: &[f32]) -> Result<(String, Vec<TimedSpan>)> {
         let (cloud, result) = match self {
             Self::Gguf(model) => (None, model.transcribe_words(samples)),
-            Self::Groq(model) => {
+            Self::OpenRouter(model) => {
                 let selection = model.selection().clone();
                 // The answer's own error stays in the result, so a failed
                 // request reaches the fallback instead of leaving here.
@@ -222,7 +222,7 @@ impl Transcriber {
     pub(crate) fn timestamps(&self) -> TimestampLevel {
         match self {
             Self::Gguf(model) => model.timestamps(),
-            Self::Groq(model) => model.timestamps(),
+            Self::OpenRouter(model) => model.timestamps(),
         }
     }
 
@@ -230,7 +230,7 @@ impl Transcriber {
     pub(crate) fn backend(&self) -> Option<&crate::transcription::SpeechBackend> {
         match self {
             Self::Gguf(model) => Some(model.backend()),
-            Self::Groq(_) => None,
+            Self::OpenRouter(_) => None,
         }
     }
 
@@ -239,7 +239,7 @@ impl Transcriber {
     pub(crate) fn out_of_memory(&self) -> Option<&crate::transcription::gpu_health::Failure> {
         match self {
             Self::Gguf(model) => model.out_of_memory(),
-            Self::Groq(_) => None,
+            Self::OpenRouter(_) => None,
         }
     }
 
@@ -247,7 +247,7 @@ impl Transcriber {
     pub(crate) fn device_label(&self) -> &str {
         match self {
             Self::Gguf(model) => model.device_label(),
-            Self::Groq(_) => "Groq (cloud)",
+            Self::OpenRouter(_) => "OpenRouter (cloud)",
         }
     }
 
@@ -255,7 +255,7 @@ impl Transcriber {
     pub(crate) fn gpu_full(&self) -> bool {
         match self {
             Self::Gguf(model) => model.gpu_full(),
-            Self::Groq(_) => false,
+            Self::OpenRouter(_) => false,
         }
     }
 
@@ -264,7 +264,7 @@ impl Transcriber {
         match self {
             Self::Gguf(model) => model.preference(),
             // A cloud model runs nowhere near this computer's GPU.
-            Self::Groq(_) => crate::app_settings::TranscriptionDevice::Auto,
+            Self::OpenRouter(_) => crate::app_settings::TranscriptionDevice::Auto,
         }
     }
 
@@ -272,7 +272,7 @@ impl Transcriber {
     pub(crate) fn stream_options(&self) -> Option<&transcribe_cpp::StreamOptions> {
         match self {
             Self::Gguf(model) => model.stream_options(),
-            Self::Groq(_) => None,
+            Self::OpenRouter(_) => None,
         }
     }
 
@@ -281,7 +281,7 @@ impl Transcriber {
     pub(crate) fn refresh_stream(&mut self) {
         match self {
             Self::Gguf(model) => model.refresh_stream(),
-            Self::Groq(_) => {}
+            Self::OpenRouter(_) => {}
         }
     }
 
@@ -289,7 +289,7 @@ impl Transcriber {
     pub(crate) fn stream_trailing_silence(&self) -> usize {
         match self {
             Self::Gguf(model) => model.stream_trailing_silence(),
-            Self::Groq(_) => 0,
+            Self::OpenRouter(_) => 0,
         }
     }
 
@@ -298,7 +298,7 @@ impl Transcriber {
     pub(crate) fn stream_requires_closing_mark(&self) -> bool {
         match self {
             Self::Gguf(model) => model.stream_requires_closing_mark(),
-            Self::Groq(_) => false,
+            Self::OpenRouter(_) => false,
         }
     }
 
@@ -306,7 +306,7 @@ impl Transcriber {
     pub(crate) fn streams_buffered_parakeet(&mut self) -> bool {
         match self {
             Self::Gguf(model) => model.streams_buffered_parakeet(),
-            Self::Groq(_) => false,
+            Self::OpenRouter(_) => false,
         }
     }
 
@@ -320,7 +320,7 @@ impl Transcriber {
     ) -> transcribe_cpp::Result<R> {
         match self {
             Self::Gguf(model) => model.with_stream(stream_options, cancel, drive),
-            Self::Groq(_) => Err(transcribe_cpp::Error::NotImplemented(
+            Self::OpenRouter(_) => Err(transcribe_cpp::Error::NotImplemented(
                 "a cloud speech model cannot stream".into(),
             )),
         }
@@ -334,9 +334,9 @@ fn is_cloud(selection: &TranscriptionSelection) -> bool {
         .is_cloud()
 }
 
-/// Groq's hosted Whisper. A cloud model has no weights to load, but it still
+/// OpenRouter's hosted Qwen3-ASR. A cloud model has no weights to load, but it still
 /// needs a known, available selection: its Labs toggle off refuses it.
-fn groq(selection: &TranscriptionSelection) -> Result<GroqTranscriber> {
+fn openrouter(selection: &TranscriptionSelection) -> Result<OpenRouterTranscriber> {
     crate::transcription::models::validate(selection)?;
-    GroqTranscriber::load(selection)
+    OpenRouterTranscriber::load(selection)
 }

@@ -85,9 +85,9 @@ pub enum ModelRuntime {
     /// A GGUF file: the catalog's pinned artifact, or an import's own.
     Gguf(Cow<'static, GgufArtifact>),
     AppleSpeech,
-    /// Groq's hosted Whisper: the clip is sent to Groq and transcribed there,
+    /// OpenRouter's hosted Qwen3-ASR: the clip is sent to OpenRouter and transcribed there,
     /// so this computer holds no weights.
-    Groq,
+    OpenRouter,
 }
 
 impl ModelRuntime {
@@ -98,7 +98,7 @@ impl ModelRuntime {
     /// A model that runs in the cloud: the clip leaves this computer, and
     /// this computer holds no weights for it.
     pub fn is_cloud(&self) -> bool {
-        matches!(self, Self::Groq)
+        matches!(self, Self::OpenRouter)
     }
 }
 
@@ -154,9 +154,9 @@ impl ModelDefinition {
     pub(crate) fn available_where(&self, k_quants: bool, parakeet_ultra: bool) -> bool {
         match (&self.runtime, self.id) {
             (ModelRuntime::AppleSpeech, _) => false,
-            // Groq's hosted Whisper is a Labs feature: off, the model is not
+            // OpenRouter's hosted Qwen3-ASR is a Labs feature: off, the model is not
             // offered at all.
-            (ModelRuntime::Groq, _) => crate::labs::groq_cloud_transcription(),
+            (ModelRuntime::OpenRouter, _) => crate::labs::openrouter_cloud_transcription(),
             (ModelRuntime::Gguf(_), TranscriptionModelId::Custom(id)) => {
                 super::custom_models::usable(id)
                     && (!super::custom_models::uses_k_quants(id) || k_quants)
@@ -176,16 +176,12 @@ impl ModelDefinition {
 
     pub fn runtime_language<'a>(&self, language: &'a str) -> &'a str {
         match self.id {
-            TranscriptionModelId::WhisperLargeV3Turbo
-            | TranscriptionModelId::GroqWhisperLargeV3Turbo
-                if language == "fil" =>
+            TranscriptionModelId::WhisperLargeV3Turbo if language == "fil" =>
             {
                 "tl"
             }
             // Whisper knows Bokmål only as Norwegian.
-            TranscriptionModelId::WhisperLargeV3Turbo
-            | TranscriptionModelId::GroqWhisperLargeV3Turbo
-                if language == "nb" =>
+            TranscriptionModelId::WhisperLargeV3Turbo if language == "nb" =>
             {
                 "no"
             }
@@ -264,7 +260,7 @@ impl ModelDefinition {
     pub fn size_label(&self) -> String {
         match &self.runtime {
             ModelRuntime::AppleSpeech => "Managed".into(),
-            ModelRuntime::Groq => "Cloud".into(),
+            ModelRuntime::OpenRouter => "Cloud".into(),
             ModelRuntime::Gguf(artifact) if artifact.bytes >= 1_000_000_000 => {
                 format!("{:.1} GB", artifact.bytes as f64 / 1_000_000_000.0)
             }
@@ -280,9 +276,9 @@ impl ModelDefinition {
             ModelRuntime::Gguf(artifact) => {
                 super::readiness::vocabulary_use_for_architecture(artifact.architecture)
             }
-            // Groq's Whisper reads the terms as its context prompt, as a
+            // The cloud model reads the terms as its context prompt, as a
             // local Whisper does.
-            ModelRuntime::Groq => VocabularyUse::Prompt,
+            ModelRuntime::OpenRouter => VocabularyUse::Prompt,
             ModelRuntime::AppleSpeech => VocabularyUse::None,
         }
     }
@@ -297,8 +293,8 @@ impl ModelDefinition {
             ModelRuntime::Gguf(artifact) => {
                 crate::dictation::vocabulary::terms_read(entries, artifact.architecture)
             }
-            // Groq's Whisper prompt holds as many terms as a local Whisper's.
-            ModelRuntime::Groq => crate::dictation::vocabulary::terms_read(entries, "whisper"),
+            // The cloud prompt holds as many terms as a local Whisper's.
+            ModelRuntime::OpenRouter => crate::dictation::vocabulary::terms_read(entries, "whisper"),
             _ => 0,
         }
     }
@@ -335,7 +331,7 @@ impl ModelDefinition {
     pub fn download_bytes(&self) -> Option<u64> {
         match &self.runtime {
             ModelRuntime::Gguf(artifact) => Some(artifact.bytes),
-            ModelRuntime::AppleSpeech | ModelRuntime::Groq => None,
+            ModelRuntime::AppleSpeech | ModelRuntime::OpenRouter => None,
         }
     }
 }
@@ -671,14 +667,14 @@ pub const MODELS: &[ModelDefinition] = &[
         supports_language_detection: false,
     },
     ModelDefinition {
-        id: TranscriptionModelId::GroqWhisperLargeV3Turbo,
-        name: text("Groq Whisper Large v3 Turbo"),
-        // The time is Groq's, not this computer's: it runs the model at
-        // 216x real time, and the wait is the round trip.
+        id: TranscriptionModelId::OpenRouterQwen3Asr17B,
+        name: text("Qwen3-ASR 1.7B (OpenRouter)"),
+        // The time is OpenRouter's provider's, not this computer's; the wait
+        // is the round trip.
         realtime: "Cloud",
         word_error_rate: None,
         streams: false,
-        runtime: ModelRuntime::Groq,
+        runtime: ModelRuntime::OpenRouter,
         languages: languages(&["*"]),
         accepts_language_hint: true,
         supports_language_detection: true,

@@ -1,7 +1,7 @@
 //! The local model that answers when a cloud model cannot.
 //!
 //! A cloud model keeps no weights on this computer, so a request that
-//! fails — no key, no network, Groq's service down — has nothing to answer
+//! fails — no key, no network, OpenRouter's service down — has nothing to answer
 //! with unless a local model is already installed. The fallback is the local
 //! model this person used before the cloud one, when it is still installed;
 //! otherwise a local model Settings recommends for the same language, when
@@ -84,7 +84,7 @@ mod tests {
     /// A cloud selection, as the picker makes it.
     fn cloud() -> TranscriptionSelection {
         TranscriptionSelection {
-            model: TranscriptionModelId::GroqWhisperLargeV3Turbo,
+            model: TranscriptionModelId::OpenRouterQwen3Asr17B,
             language: "en".into(),
         }
     }

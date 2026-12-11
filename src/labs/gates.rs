@@ -344,11 +344,11 @@ pub fn parakeet_ultra() -> bool {
     feature_on(Feature::ParakeetUltra)
 }
 
-/// Groq's hosted Whisper joins the speech model list, and Hex sends the
-/// clip to Groq instead of transcribing it here (read wherever a model is
+/// OpenRouter's hosted Qwen3-ASR joins the speech model list, and Hex sends the
+/// clip to OpenRouter instead of transcribing it here (read wherever a model is
 /// listed, chosen, or run).
-pub fn groq_cloud_transcription() -> bool {
-    feature_on(Feature::GroqCloudTranscription)
+pub fn openrouter_cloud_transcription() -> bool {
+    feature_on(Feature::OpenRouterCloudTranscription)
 }
 
 /// Labs › Dictation stats: History's summary of retained dictations, the

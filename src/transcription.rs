@@ -20,7 +20,7 @@ pub(crate) mod gguf_header;
 pub(crate) mod gguf_session;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub(crate) mod gpu_health;
-pub(crate) mod groq;
+pub(crate) mod openrouter;
 pub(crate) mod hf_endpoint;
 pub(crate) mod keyboard_model_switching;
 pub(crate) mod languages;
@@ -89,7 +89,7 @@ pub struct SpeechBackend {
 pub enum Transcriber {
     Gguf(Box<Parakeet>),
     AppleSpeech(AppleSpeech),
-    Groq(crate::transcription::groq::GroqTranscriber),
+    OpenRouter(crate::transcription::openrouter::OpenRouterTranscriber),
 }
 
 #[cfg(target_os = "macos")]
@@ -111,8 +111,8 @@ impl Transcriber {
                 .map(Box::new)
                 .map(Self::Gguf),
             ModelRuntime::AppleSpeech => AppleSpeech::load(selection).map(Self::AppleSpeech),
-            ModelRuntime::Groq => {
-                crate::transcription::groq::GroqTranscriber::load(selection).map(Self::Groq)
+            ModelRuntime::OpenRouter => {
+                crate::transcription::openrouter::OpenRouterTranscriber::load(selection).map(Self::OpenRouter)
             }
         }
     }
@@ -121,7 +121,7 @@ impl Transcriber {
         match self {
             Self::Gguf(model) => model.matches_selection(selection),
             Self::AppleSpeech(model) => model.matches_selection(selection),
-            Self::Groq(model) => model.matches_selection(selection),
+            Self::OpenRouter(model) => model.matches_selection(selection),
         }
     }
 
@@ -131,24 +131,24 @@ impl Transcriber {
         match self {
             Self::Gguf(model) => model.selection(),
             Self::AppleSpeech(model) => Some(model.selection()),
-            Self::Groq(model) => Some(model.selection()),
+            Self::OpenRouter(model) => Some(model.selection()),
         }
     }
 
     /// Brings an idle GGUF model's weights back before audio arrives (see
-    /// [`Parakeet::prewarm`]). Apple Speech and Groq have no weights of Hex's
+    /// [`Parakeet::prewarm`]). Apple Speech and OpenRouter have no weights of Hex's
     /// to warm.
     pub fn prewarm(&mut self) -> Result<()> {
         match self {
             Self::Gguf(model) => model.prewarm(),
-            Self::AppleSpeech(_) | Self::Groq(_) => Ok(()),
+            Self::AppleSpeech(_) | Self::OpenRouter(_) => Ok(()),
         }
     }
 
     /// The selection of the cloud model this holds, if it is one.
     fn cloud_selection(&self) -> Option<&TranscriptionSelection> {
         match self {
-            Self::Groq(model) => Some(model.selection()),
+            Self::OpenRouter(model) => Some(model.selection()),
             _ => None,
         }
     }
@@ -177,8 +177,8 @@ impl Transcriber {
                 model.transcribe(&samples)
             }
             Self::AppleSpeech(model) => model.transcribe(&samples).map(|result| result.text),
-            // Groq hears the clip as it is: no backend padding.
-            Self::Groq(model) => model.transcribe(&samples),
+            // OpenRouter hears the clip as it is: no backend padding.
+            Self::OpenRouter(model) => model.transcribe(&samples),
         };
         let Some(selection) = cloud else {
             return result;
@@ -213,7 +213,7 @@ impl Transcriber {
                 model.transcribe_segments(&samples)
             }
             Self::AppleSpeech(model) => model.transcribe(&samples),
-            Self::Groq(model) => model.transcribe_timed(&samples),
+            Self::OpenRouter(model) => model.transcribe_timed(&samples),
         };
         let Some(selection) = cloud else {
             return result;
@@ -249,7 +249,7 @@ impl Transcriber {
                 model.transcribe_segments_in(&samples, language)
             }
             Self::AppleSpeech(model) => model.transcribe(&samples),
-            Self::Groq(model) => model.transcribe_timed(&samples),
+            Self::OpenRouter(model) => model.transcribe_timed(&samples),
         }
     }
 
@@ -267,7 +267,7 @@ impl Transcriber {
             }
             // Apple Speech segments the whole clip itself.
             Self::AppleSpeech(model) => model.transcribe(&samples),
-            Self::Groq(model) => model.transcribe_timed(&samples),
+            Self::OpenRouter(model) => model.transcribe_timed(&samples),
         };
         let Some(selection) = cloud else {
             return result;
@@ -295,7 +295,7 @@ impl Transcriber {
         match self {
             Self::Gguf(model) => model.timestamps(),
             Self::AppleSpeech(_) => crate::transcription::transcript::TimestampLevel::Segment,
-            Self::Groq(model) => model.timestamps(),
+            Self::OpenRouter(model) => model.timestamps(),
         }
     }
 }
