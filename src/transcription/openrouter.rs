@@ -141,8 +141,22 @@ impl OpenRouterTranscriber {
     }
 
     /// The clip's text with OpenRouter's own segment and word times.
+    ///
+    /// Word times need OpenRouter's aligner, which knows only some languages:
+    /// a clip in any other (Indonesian, for one) is refused with HTTP 400.
+    /// That clip is sent again for segment times alone, and Annotate spreads
+    /// each segment's words over it, as it does for a model without words.
     pub(crate) fn transcribe_timed(&mut self, samples: &[f32]) -> Result<Transcript> {
-        let transcript = self.send(samples, Format::Verbose)?.with_segments();
+        let answer = match self.send(samples, Format::Verbose) {
+            Err(error) if refused_word_times(&error) => {
+                tracing::info!(
+                    "OpenRouter has no word times for this clip; asking for segment times"
+                );
+                self.send(samples, Format::Segments)?
+            }
+            answer => answer?,
+        };
+        let transcript = answer.with_segments();
         Ok(finish_transcript(
             transcript,
             self.prefers_traditional_chinese(),
@@ -206,7 +220,11 @@ impl OpenRouterTranscriber {
             .read_to_string()
             .wrap_err("OpenRouter's answer could not be read")?;
         if !(200..300).contains(&status) {
-            bail!("{}", failure(status, &answer));
+            return Err(Refused {
+                status,
+                reason: failure(status, &answer),
+            }
+            .into());
         }
         serde_json::from_str(&answer).wrap_err("OpenRouter's answer could not be read")
     }
@@ -250,8 +268,11 @@ fn canceled() -> bool {
 enum Format {
     /// The text alone, the fastest answer.
     Text,
-    /// The text with OpenRouter's segment times.
+    /// The text with OpenRouter's word and segment times.
     Verbose,
+    /// The text with OpenRouter's segment times alone, for a clip whose
+    /// language its word aligner does not know.
+    Segments,
 }
 
 impl Format {
@@ -259,9 +280,42 @@ impl Format {
     fn response_format(self) -> &'static str {
         match self {
             Self::Text => "json",
-            Self::Verbose => "verbose_json",
+            Self::Verbose | Self::Segments => "verbose_json",
         }
     }
+
+    /// The `timestamp_granularities[]` values the request asks for.
+    fn granularities(self) -> &'static [&'static str] {
+        match self {
+            Self::Text => &[],
+            Self::Verbose => &["word", "segment"],
+            Self::Segments => &["segment"],
+        }
+    }
+}
+
+/// OpenRouter answered, but not with a transcript.
+#[derive(Debug)]
+struct Refused {
+    status: u16,
+    /// Why, in a person's words ([`failure`]).
+    reason: String,
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.reason)
+    }
+}
+
+impl std::error::Error for Refused {}
+
+/// Whether a request for word times was refused as invalid, as OpenRouter
+/// refuses a clip in a language its word aligner does not know.
+fn refused_word_times(error: &color_eyre::Report) -> bool {
+    error
+        .downcast_ref::<Refused>()
+        .is_some_and(|refused| refused.status == 400)
 }
 
 /// OpenRouter's answer, as the fields Hex reads.
@@ -409,15 +463,13 @@ impl<'a> Multipart<'a> {
             "response_format",
             format.response_format(),
         );
-        if format == Format::Verbose {
-            for granularity in ["word", "segment"] {
-                field(
-                    &mut preamble,
-                    &boundary,
-                    "timestamp_granularities[]",
-                    granularity,
-                );
-            }
+        for granularity in format.granularities() {
+            field(
+                &mut preamble,
+                &boundary,
+                "timestamp_granularities[]",
+                granularity,
+            );
         }
         if let Some(language) = language {
             field(&mut preamble, &boundary, "language", language);
@@ -741,6 +793,37 @@ mod tests {
         assert!(text.contains("verbose_json"));
         assert!(text.contains("name=\"timestamp_granularities[]\""));
         assert!(text.contains("segment"));
+    }
+
+    #[test]
+    fn a_segments_request_asks_for_segment_times_alone() {
+        let bytes = body_bytes(Format::Segments, None, None, &[0.0; 16]);
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(text.contains("verbose_json"));
+        assert_eq!(
+            text.matches("name=\"timestamp_granularities[]\"").count(),
+            1
+        );
+        assert!(text.contains("\r\n\r\nsegment\r\n"));
+        assert!(!text.contains("\r\n\r\nword\r\n"));
+    }
+
+    #[test]
+    fn only_an_invalid_request_is_sent_again_for_segment_times() {
+        let refused = |status| {
+            color_eyre::Report::from(Refused {
+                status,
+                reason: failure(status, ""),
+            })
+        };
+        assert!(refused_word_times(&refused(400)));
+        assert!(!refused_word_times(&refused(401)));
+        assert!(!refused_word_times(&refused(402)));
+        assert!(!refused_word_times(&eyre!("the network is down")));
+        assert_eq!(
+            refused(402).to_string(),
+            "the OpenRouter account has no credits left"
+        );
     }
 
     #[test]
